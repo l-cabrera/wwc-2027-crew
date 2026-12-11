@@ -10,7 +10,8 @@ The Google Sheet stays the backend. The app is a nicer way to read and write it.
   who else is in town those days, and a nudge when you RSVP'd to a match but haven't logged travel there.
 - **Crew**: everyone in the group; tap someone to see the matches they're going to, interested in or
   need tickets for, their travel and plans, and which matches you're both down for.
-- **Cities**: per city, a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
+- **Cities**: a map of Brazil with the host cities where they really are (tap one to open it) and a
+  city-to-city distance table. Per city, a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
   overlapping nights), joinable places and plans, the matches there, and the crew guide from the sheet.
 
 No build step, no framework, no server: plain HTML, CSS and JavaScript modules.

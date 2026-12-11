@@ -52,7 +52,15 @@ export const PLAYOFFS = {
   P3: { label: 'Path 3', teams: ['HAI', 'GHA'], winner: '' },
 };
 
-// Group slot → team code (or play-off path, e.g. 'P1'). Brazil opens as A1.
+// Group slot → team code (or play-off path, e.g. 'P1').
+// Final draw: Rio de Janeiro, 11 Dec 2026.
 export const DRAW = {
-  A1: 'BRA',
+  A1: 'BRA', A2: 'NZL', A3: 'PRK', A4: 'P1',
+  B1: 'ENG', B2: 'MAR', B3: 'COL', B4: 'DEN',
+  C1: 'ESP', C2: 'AUS', C3: 'MWI', C4: 'ARG',
+  D1: 'CAN', D2: 'CHN', D3: 'ITA', D4: 'P2',
+  E1: 'GER', E2: 'P3', E3: 'KOR', E4: 'NOR',
+  F1: 'FRA', F2: 'ISL', F3: 'CMR', F4: 'JAM',
+  G1: 'JPN', G2: 'MEX', G3: 'NED', G4: 'ALG',
+  H1: 'USA', H2: 'PHI', H3: 'IRL', H4: 'SWE',
 };

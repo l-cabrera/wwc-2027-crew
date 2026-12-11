@@ -2,7 +2,7 @@
 
 import { store, sel } from '../store.js';
 import { esc, same, fmtDay, fmtWeekday, cityMeta, cityStyle, STATUSES, statusInfo, isAttending, COLORS, slug } from '../util.js';
-import { avatar, avatarStack, statusPill, openSheet, closeSheet, run, emptyState } from '../ui.js';
+import { avatar, avatarStack, statusPill, openSheet, run, emptyState } from '../ui.js';
 import { renderGrid } from './schedule.js';
 
 const FKEY = 'wwc-match-filters';
@@ -208,15 +208,12 @@ export function openMatch(id) {
         });
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
-          const ok = await run(
-            () => store.act('setRsvp', { match: m.id, status: form.status.value, qty: Number(form.qty.value) || 1, notes: form.notes.value.trim() }),
-            'Saved to the sheet ✓',
-          );
-          if (ok) closeSheet();
+          // Read the values before the form is disabled while saving.
+          const rsvp = { match: m.id, status: form.status.value, qty: Number(form.qty.value) || 1, notes: form.notes.value.trim() };
+          await run(() => store.act('setRsvp', rsvp), 'Saved to the sheet ✓', { button: e.submitter || form.querySelector('[type=submit]'), close: true });
         });
-        sheet.querySelector('[data-remove]')?.addEventListener('click', async () => {
-          const ok = await run(() => store.act('setRsvp', { match: m.id, status: '' }), 'RSVP removed');
-          if (ok) closeSheet();
+        sheet.querySelector('[data-remove]')?.addEventListener('click', async (e) => {
+          await run(() => store.act('setRsvp', { match: m.id, status: '' }), 'RSVP removed', { button: e.currentTarget, busyLabel: 'Removing…', close: true });
         });
       },
     },

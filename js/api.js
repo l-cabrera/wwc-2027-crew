@@ -67,7 +67,8 @@ function demoBackend() {
   };
   return {
     async call(action, { code, member, ...payload }) {
-      await new Promise((r) => setTimeout(r, 250)); // feel like a network
+      // Feel like a network. Add &slow to the address to feel like the real sheet (~2s).
+      await new Promise((r) => setTimeout(r, new URLSearchParams(location.search).has('slow') ? 2000 : 250));
       if (String(code).trim().toLowerCase() !== DEMO_CODE) throw new ApiError('That group code is not right.', { badCode: true });
       const db = load();
       if (action !== 'bootstrap') {

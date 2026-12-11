@@ -33,6 +33,11 @@ export const store = {
     listeners.forEach((fn) => fn());
   },
 
+  /** True while a change is on its way to the sheet. */
+  get saving() {
+    return pending > 0;
+  },
+
   get me() {
     return this.session.member;
   },

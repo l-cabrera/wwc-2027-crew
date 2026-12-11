@@ -68,7 +68,7 @@ export const actions = {
     const code = form.code.value.trim();
     const btn = form.querySelector('button');
     btn.disabled = true;
-    btn.textContent = 'Checking…';
+    btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Checking…';
     try {
       await store.login(code);
     } catch (e) {
@@ -92,6 +92,9 @@ export const actions = {
       toast('That name is taken. Pick it from the list if it is you.', 'err');
       return;
     }
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Adding you…';
     try {
       await store.chooseMember(name, form.color.value);
       location.hash = '#/matches';
@@ -99,6 +102,8 @@ export const actions = {
     } catch (e) {
       store.switchMember();
       toast(e.message, 'err');
+      btn.disabled = false;
+      btn.textContent = 'Join the crew';
     }
   },
   signOut() {

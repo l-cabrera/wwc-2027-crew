@@ -85,7 +85,8 @@ function render() {
   const tab = r.name === 'city' ? 'cities' : r.name;
   document.querySelectorAll('.tabbar a, .topnav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
   $('#me-btn').innerHTML = avatar(store.me, { ring: true });
-  $('#sync').classList.toggle('on', store.syncing);
+  $('#sync').classList.toggle('on', store.syncing || store.saving);
+  $('#sync').classList.toggle('sync--saving', store.saving);
 }
 
 // ---- Event delegation: data-act (click), data-submit, data-input, data-change ----

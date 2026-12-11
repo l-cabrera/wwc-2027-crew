@@ -2,7 +2,7 @@
 
 import { store, sel } from '../store.js';
 import { esc, LODGING, LANDING, PLACE_CATEGORIES, TOURNAMENT, cityStyle, same } from '../util.js';
-import { openSheet, closeSheet, run, formData } from '../ui.js';
+import { openSheet, run, formData } from '../ui.js';
 
 const opts = (list, current, blank = '') =>
   (blank ? `<option value="">${esc(blank)}</option>` : '') +
@@ -58,13 +58,14 @@ export function openTripForm(trip = null, prefill = {}) {
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const d = formData(form);
-          const ok = await run(() => store.act('saveTrip', { trip: { ...(trip || {}), ...d, id: trip?.id } }), trip ? 'Travel updated ✓' : 'Stay added ✓');
-          if (ok) closeSheet();
+          await run(() => store.act('saveTrip', { trip: { ...(trip || {}), ...d, id: trip?.id } }), trip ? 'Travel updated ✓' : 'Stay added ✓', {
+            button: e.submitter || form.querySelector('[type=submit]'),
+            close: true,
+          });
         });
-        sheet.querySelector('[data-delete]')?.addEventListener('click', async () => {
+        sheet.querySelector('[data-delete]')?.addEventListener('click', async (e) => {
           if (!confirm(`Delete your ${trip.city} stay?`)) return;
-          const ok = await run(() => store.act('deleteTrip', { id: trip.id }), 'Deleted');
-          if (ok) closeSheet();
+          await run(() => store.act('deleteTrip', { id: trip.id }), 'Deleted', { button: e.currentTarget, busyLabel: 'Deleting…', close: true });
         });
       },
     },
@@ -100,13 +101,14 @@ export function openPlaceForm(city, place = null) {
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const d = formData(form);
-          const ok = await run(() => store.act('savePlace', { place: { ...d, city, id: place?.id } }), place ? 'Plan updated ✓' : 'Plan added. You’re in ✓');
-          if (ok) closeSheet();
+          await run(() => store.act('savePlace', { place: { ...d, city, id: place?.id } }), place ? 'Plan updated ✓' : 'Plan added. You’re in ✓', {
+            button: e.submitter || form.querySelector('[type=submit]'),
+            close: true,
+          });
         });
-        sheet.querySelector('[data-delete]')?.addEventListener('click', async () => {
+        sheet.querySelector('[data-delete]')?.addEventListener('click', async (e) => {
           if (!confirm(`Delete “${place.title}”?`)) return;
-          const ok = await run(() => store.act('deletePlace', { id: place.id }), 'Deleted');
-          if (ok) closeSheet();
+          await run(() => store.act('deletePlace', { id: place.id }), 'Deleted', { button: e.currentTarget, busyLabel: 'Deleting…', close: true });
         });
       },
     },

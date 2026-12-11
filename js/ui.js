@@ -40,13 +40,16 @@ export const emptyState = (title, body = '', action = '') =>
 // ---------------------------------------------------------------------------
 
 let sheetCleanup = null;
+let sheetSeq = 0; // id of the sheet currently open
+let sheetLocked = false; // true while that sheet is saving
 
 export function openSheet(html, { onMount, wide = false } = {}) {
-  closeSheet();
+  closeSheet({ force: true });
+  const id = ++sheetSeq;
   const root = document.getElementById('sheet-root');
   root.innerHTML = `
     <div class="sheet-backdrop" data-close-sheet></div>
-    <section class="sheet ${wide ? 'sheet--wide' : ''}" role="dialog" aria-modal="true">
+    <section class="sheet ${wide ? 'sheet--wide' : ''}" role="dialog" aria-modal="true" data-sheet-id="${id}">
       <button class="sheet__x" data-close-sheet aria-label="Close">✕</button>
       ${html}
     </section>`;
@@ -70,18 +73,57 @@ function onBackdrop(e) {
   if (e.target.closest('[data-close-sheet]')) closeSheet();
 }
 
-export function closeSheet() {
+/**
+ * Close the sheet. `id` closes it only if that sheet is still the one open.
+ * While a sheet is saving it stays open unless `force` is set.
+ */
+export function closeSheet({ id, force = false } = {}) {
   const root = document.getElementById('sheet-root');
   if (!root || root.hidden) return;
+  if (id != null && id !== sheetSeq) return;
+  if (sheetLocked && !force) {
+    root.querySelector('.is-busy')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }], 260);
+    return;
+  }
+  sheetLocked = false;
   sheetCleanup?.();
   sheetCleanup = null;
-  root.classList.remove('open');
+  root.classList.remove('open', 'locked');
   root.hidden = true;
   root.innerHTML = '';
   document.body.classList.remove('no-scroll');
 }
 
 export const sheetIsOpen = () => !document.getElementById('sheet-root').hidden;
+
+function lockSheet(on) {
+  sheetLocked = on;
+  document.getElementById('sheet-root').classList.toggle('locked', on);
+}
+
+/** Put a button into a "Saving…" state; returns a function that undoes it. */
+function setBusy(button, label) {
+  const form = button.closest('form');
+  const html = button.innerHTML;
+  button.disabled = true;
+  button.classList.add('is-busy');
+  button.innerHTML = `<span class="spinner" aria-hidden="true"></span>${label}`;
+  form?.querySelectorAll('input, select, textarea, button').forEach((el) => {
+    if (el !== button && !el.disabled) {
+      el.disabled = true;
+      el.dataset.busyDisabled = '1';
+    }
+  });
+  return () => {
+    button.disabled = false;
+    button.classList.remove('is-busy');
+    button.innerHTML = html;
+    form?.querySelectorAll('[data-busy-disabled]').forEach((el) => {
+      el.disabled = false;
+      delete el.dataset.busyDisabled;
+    });
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Toasts
@@ -97,15 +139,28 @@ export function toast(msg, kind = 'ok') {
   setTimeout(() => el.remove(), 3000);
 }
 
-/** Run a store action from a UI event; show errors as toasts. */
-export async function run(promiseFn, okMsg = '') {
+/**
+ * Run a store action from a UI event; show errors as toasts.
+ * With `button`, it shows a spinner and (inside a sheet) keeps the sheet open
+ * until the sheet confirms; `close` then closes that same sheet on success.
+ */
+export async function run(promiseFn, okMsg = '', { button = null, busyLabel = 'Saving…', close = false } = {}) {
+  const sheetEl = button?.closest('.sheet');
+  const id = sheetEl ? Number(sheetEl.dataset.sheetId) : null;
+  const restore = button ? setBusy(button, busyLabel) : null;
+  if (sheetEl) lockSheet(true);
   try {
     await promiseFn();
     if (okMsg) toast(okMsg);
+    if (sheetEl && id === sheetSeq) lockSheet(false);
+    if (close && sheetEl) closeSheet({ id });
     return true;
   } catch (e) {
     toast(e.message || 'Something went wrong', 'err');
     return false;
+  } finally {
+    if (sheetEl && id === sheetSeq) lockSheet(false);
+    restore?.();
   }
 }
 

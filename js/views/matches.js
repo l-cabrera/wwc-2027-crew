@@ -84,7 +84,7 @@ export function render() {
     if (filters.city && m.city !== filters.city) return false;
     if (!stageMatches(m)) return false;
     const rs = sel.rsvpsFor(m.id).filter((r) => r.status !== 'Skipping');
-    if (filters.scope === 'crew' && !rs.length) return false;
+    if (filters.scope === 'crew' && !rs.some((r) => isAttending(r.status))) return false;
     if (filters.scope === 'mine' && !rs.some((r) => same(r.member, store.me))) return false;
     return true;
   });
@@ -111,7 +111,7 @@ export function render() {
       <div class="seg">${seg('all', 'All')}${seg('crew', 'Crew going')}${seg('mine', 'Mine')}</div>
       ${
         grid
-          ? `<span class="filters__hint">${filters.scope === 'all' ? 'Faces = crew going or interested' : 'Other matches are faded'}</span>`
+          ? `<span class="filters__hint">${filters.scope === 'all' ? 'Solid = going · dashed = interested' : 'Other matches are faded'}</span>`
           : `<select class="select" data-change="setStage" aria-label="Stage">
         ${STAGE_GROUPS.map(([v, l]) => `<option value="${esc(v)}" ${filters.stage === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
       </select>

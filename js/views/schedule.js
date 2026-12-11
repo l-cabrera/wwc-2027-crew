@@ -56,9 +56,11 @@ function tileLabel(m) {
   return `<b class="tile__ko">${esc(t.a)}<i>v</i>${esc(t.b)}</b>`;
 }
 
-function dot(name) {
-  const c = memberColor(sel.member(name));
-  return `<span class="dot ${isDarkColor(c) ? 'dot--dark' : ''}" style="--av:${COLORS[c]}" title="${esc(name)}">${esc(initials(name))}</span>`;
+// Going = solid dot in the person's color. Interested / need a ticket = hollow, dashed.
+function dot(r) {
+  const c = memberColor(sel.member(r.member));
+  const going = isAttending(r.status);
+  return `<span class="dot ${going ? (isDarkColor(c) ? 'dot--dark' : '') : 'dot--maybe'}" style="--av:${COLORS[c]}" title="${esc(r.member)}: ${going ? 'going' : esc(r.status.toLowerCase())}">${esc(initials(r.member))}</span>`;
 }
 
 function tile(m, scope) {
@@ -66,8 +68,8 @@ function tile(m, scope) {
   const going = rs.filter((r) => isAttending(r.status));
   const maybe = rs.filter((r) => !isAttending(r.status));
   const mine = rs.find((r) => same(r.member, store.me));
-  const dim = (scope === 'crew' && !rs.length) || (scope === 'mine' && !mine);
-  const people = [...going, ...maybe].map((r) => r.member);
+  const dim = (scope === 'crew' && !going.length) || (scope === 'mine' && !mine);
+  const people = [...going, ...maybe];
   const shown = people.slice(0, 3).map(dot).join('');
   const more = people.length > 3 ? `<span class="dot dot--more">+${people.length - 3}</span>` : '';
   const title = `#${m.id} ${m.matchup} — ${m.city}${going.length ? ` · ${going.length} going` : ''}${maybe.length ? ` · ${maybe.length} maybe` : ''}`;
@@ -75,7 +77,8 @@ function tile(m, scope) {
     <span class="tile__no">${m.id}</span>
     ${tileLabel(m)}
     ${people.length ? `<span class="tile__crew">${shown}${more}</span>` : ''}
-    ${mine ? `<span class="tile__me" title="You: ${esc(mine.status)}">✓</span>` : ''}
+    ${going.length ? `<span class="tile__count" title="${going.length} going">${going.length}</span>` : ''}
+    ${mine ? (isAttending(mine.status) ? `<span class="tile__me" title="You're going">✓</span>` : `<span class="tile__me tile__me--maybe" title="You: ${esc(mine.status)}">?</span>`) : ''}
   </button>`;
 }
 
@@ -160,8 +163,10 @@ export function renderGrid(scope) {
       </table>
     </div>
     <p class="sched-key">
-      <span><span class="dot" style="--av:${COLORS.cyan}">AB</span> crew going or interested</span>
-      <span><span class="tile__me tile__me--key">✓</span> you've RSVP'd</span>
+      <span><span class="dot" style="--av:${COLORS.cyan}">AB</span> going</span>
+      <span><span class="dot dot--maybe" style="--av:${COLORS.cyan}">AB</span> interested / needs a ticket</span>
+      <span><span class="tile__count tile__count--key">3</span> how many going</span>
+      <span><span class="tile__me tile__me--key">✓</span><span class="tile__me tile__me--maybe tile__me--key">?</span> you: going / maybe</span>
       <span><span class="sched-key__ko"></span> knockout (W = winner)</span>
     </p>
     <div class="legend">${legend}</div>`;

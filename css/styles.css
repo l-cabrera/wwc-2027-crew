@@ -1010,6 +1010,28 @@ fieldset legend { margin-bottom: 8px; padding: 0; }
   text-align: center;
 }
 .dot + .dot { margin-left: -6px; }
+.dot--maybe {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px dashed color-mix(in srgb, var(--av) 70%, #000);
+  color: rgba(0, 0, 0, 0.7);
+  line-height: 15px;
+}
+.tile__count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--lime, #8fd14f);
+  color: var(--ink);
+  font: 800 9px/15px var(--body);
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.tile__count--key { position: static; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.tile__me--maybe { background: #fff !important; color: var(--ink) !important; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .dot--dark { color: #fff; }
 .dot--more { background: var(--ink); color: #fff; }
 

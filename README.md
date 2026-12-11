@@ -3,7 +3,8 @@
 A lightweight, phone-first web app for our crew's trip to the 2027 Women's World Cup in Brazil.
 The Google Sheet stays the backend. The app is a nicer way to read and write it.
 
-- **Matches**: all 64 games, filter by city, stage, "crew going" or "mine". Tap a game to RSVP
+- **Matches**: a schedule grid like the official poster (host cities × every day, group-colored tiles,
+  crew faces on each match), plus a card list. Filter to "crew going" or "mine". Tap a game to RSVP
   (Going / Interested / Need a ticket / Have extra ticket) and see who's going.
 - **My trip**: your city stays in date order, with your matches and plans inside each one,
   who else is in town those days, and a nudge when you RSVP'd to a match but haven't logged travel there.
@@ -21,6 +22,9 @@ python -m http.server 5173
 ```
 
 Open http://localhost:5173 and use the code **brasil27**.
+
+Once `API_URL` is set, add `?demo` to the address (e.g. `https://…/wwc-2027-crew/?demo`) to get the
+sample-data version anyway. It's stored separately and never touches the sheet.
 
 ## Go live with the Google Sheet (about 10 minutes)
 

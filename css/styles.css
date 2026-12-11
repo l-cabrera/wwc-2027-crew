@@ -818,6 +818,178 @@ fieldset legend { margin-bottom: 8px; padding: 0; }
 .guide__block h4 { margin: 0 0 10px; font: 21px var(--display); text-transform: uppercase; }
 .guide__block p { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 
+/* ---------- Schedule grid (cities × days, like the official poster) ---------- */
+
+.page-head--row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.seg--view { margin-bottom: 8px; }
+.filters__hint { font-size: 12px; color: var(--muted); }
+
+.sched-scroll {
+  margin: 14px -16px 0;
+  padding: 0 0 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.sched-scroll:focus-visible { outline-offset: -3px; }
+.sched {
+  --poster: #7a59a8;
+  border-collapse: separate;
+  border-spacing: 3px;
+  padding: 6px;
+  border-radius: 12px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpolygon points='10,52 50,-4 90,52 50,108' fill='%23f07a2a'/%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    var(--poster);
+  margin: 0 16px;
+}
+.sched th, .sched td { padding: 0; }
+
+.sched-band th {
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #5fcac8;
+  color: #1a2a6c;
+  font: 700 12px var(--body);
+  white-space: nowrap;
+  text-align: center;
+}
+.sched-band th.sched-band--rest { background: transparent; }
+.sched-band th > span { position: sticky; left: 140px; right: 8px; display: inline-block; }
+.sched-corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--poster);
+  vertical-align: bottom;
+  text-align: left;
+  white-space: normal !important;
+  color: #fff;
+  font: 700 10px var(--body);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0 6px 6px !important;
+}
+.sched-band th.sched-corner { background: var(--poster); }
+
+.sched-day {
+  min-width: 60px;
+  width: 60px;
+  height: 54px;
+  border-radius: 4px;
+  background: #2b2fa8;
+  color: #fff;
+  font: 600 9.5px/1.15 var(--body);
+  text-transform: uppercase;
+  text-align: center;
+}
+.sched-day b { display: block; font: 21px/1 var(--display); }
+.sched-day--rest { min-width: 30px; width: 30px; background: rgba(43, 47, 168, 0.55); font-size: 8px; }
+.sched-day--rest b { font-size: 14px; }
+.sched-day--today { box-shadow: inset 0 0 0 3px var(--yellow); }
+
+.sched-city {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 122px;
+  max-width: 122px;
+  border-radius: 4px;
+  background: #5fcac8;
+  box-shadow: inset 6px 0 0 var(--c);
+  text-align: left;
+}
+.sched-city a { display: block; padding: 6px 8px 6px 13px; color: #1a1fb0; text-decoration: none; }
+.sched-city b { display: block; font: 19px/1 var(--display); }
+.sched-city small { display: block; margin-top: 3px; font: 600 10px/1.15 var(--body); color: rgba(13, 13, 20, 0.7); }
+.sched-city a:hover b { text-decoration: underline; }
+
+.sched-cell { width: 60px; height: 82px; border-radius: 4px; background: rgba(255, 236, 222, 0.4); vertical-align: top; }
+.sched-rest { border-radius: 4px; background: rgba(58, 36, 110, 0.5); text-align: center; vertical-align: middle; }
+.sched-rest span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: #fff;
+  font: 24px/1 var(--display);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+  height: 100%;
+  min-height: 82px;
+  padding: 4px 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--tile);
+  color: var(--tile-fg);
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s, opacity 0.15s;
+}
+.tile:hover { transform: scale(1.07); z-index: 1; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28); }
+.tile__no { font: 700 9px/1 var(--body); }
+.tile__grp { font: 13px/0.95 var(--display); text-transform: uppercase; }
+.tile__big { font: 400 18px/0.92 var(--display); text-transform: uppercase; text-align: center; }
+.tile__bra { font: 12px/1 var(--display); }
+.tile__ko { display: flex; flex-direction: column; align-items: center; font: 400 15px/0.95 var(--display); text-transform: uppercase; }
+.tile__ko i { font: normal 700 9px/1.2 var(--body); }
+.tile__crew { display: flex; justify-content: center; margin-top: auto; padding-top: 2px; }
+.tile--mine { box-shadow: inset 0 0 0 3px var(--ink); }
+.tile--dim { opacity: 0.22; filter: grayscale(0.7); }
+.tile__me {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--yellow);
+  font: 900 8px/14px var(--body);
+  text-align: center;
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  background: var(--av);
+  color: var(--ink);
+  font: 800 7px/15px var(--body);
+  text-align: center;
+}
+.dot + .dot { margin-left: -6px; }
+.dot--dark { color: #fff; }
+.dot--more { background: var(--ink); color: #fff; }
+
+.sched-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
+.sched-key .dot, .tile__me--key, .sched-key__ko { vertical-align: middle; margin-right: 4px; }
+.tile__me--key { position: static; display: inline-block; }
+.sched-key__ko { display: inline-block; width: 15px; height: 15px; border-radius: 3px; background: #26262e; }
+
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin-top: 10px; }
+.legend-group { background: var(--tile); border-radius: 6px; overflow: hidden; }
+.legend-group h4 { margin: 0; padding: 6px 10px 5px; font: 20px/1 var(--display); text-transform: uppercase; border-bottom: 2px solid rgba(0, 0, 0, 0.14); }
+.legend-group ul { list-style: none; margin: 0; padding: 6px 10px 8px; font: 15px/1.3 var(--display); text-transform: uppercase; }
+
+@media (max-width: 600px) {
+  .sched-city { min-width: 98px; max-width: 98px; }
+  .sched-city b { font-size: 16px; }
+  .sched-city small { font-size: 9px; }
+  .sched-band th > span { left: 112px; }
+}
+
 /* ---------- Larger screens ---------- */
 
 @media (min-width: 720px) {

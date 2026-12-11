@@ -1,11 +1,11 @@
 // App state: who you are, the latest snapshot of the sheet, and the write path.
 
-import { api } from './api.js';
+import { api, STORAGE_PREFIX } from './api.js';
 import { mutations } from './mutations.js';
 import { newId, same, isAttending, rangesOverlap, inRange } from './util.js';
 
-const SESSION_KEY = 'wwc-session-v1';
-const CACHE_KEY = 'wwc-cache-v1';
+const SESSION_KEY = STORAGE_PREFIX + 'session-v1';
+const CACHE_KEY = STORAGE_PREFIX + 'cache-v1';
 
 const read = (k) => {
   try {

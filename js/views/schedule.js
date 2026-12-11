@@ -1,0 +1,168 @@
+// The schedule grid: host cities down the side, every tournament day across
+// the top, one group-colored tile per match, with the crew going on each.
+// Laid out like the official match schedule poster.
+
+import { store, sel } from '../store.js';
+import { esc, same, slug, parseDate, cityMeta, cityStyle, isAttending, TOURNAMENT, COLORS, memberColor, initials, isDarkColor } from '../util.js';
+import { matchup } from './matches.js';
+
+export const GROUP_COLORS = {
+  A: '#fde58a',
+  B: '#d3e79f',
+  C: '#86c08f',
+  D: '#a3d5f2',
+  E: '#f59b80',
+  F: '#f7aecb',
+  G: '#95a8dc',
+  H: '#bda8da',
+};
+
+const PHASES = [
+  ['Group Stage', (s) => s.startsWith('Group')],
+  ['Round of 16', (s) => s === 'Round of 16'],
+  ['Quarter-finals', (s) => s === 'Quarter-Final'],
+  ['Semi-finals', (s) => s === 'Semi-Final'],
+  ['Final & Bronze Final', (s) => s === 'Final' || s === 'Bronze Final'],
+];
+const phaseOf = (stage) => (PHASES.find(([, f]) => f(stage)) || ['Other'])[0];
+
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function allDays(matches) {
+  const first = [TOURNAMENT.start, ...matches.map((m) => m.date)].sort()[0];
+  const last = [TOURNAMENT.end, ...matches.map((m) => m.date)].sort().at(-1);
+  const out = [];
+  for (let d = parseDate(first); d <= parseDate(last); d.setDate(d.getDate() + 1)) {
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+function tileStyle(m) {
+  const g = m.stage.match(/^Group ([A-H])$/);
+  if (g) return `--tile:${GROUP_COLORS[g[1]]};--tile-fg:var(--ink)`;
+  if (m.stage === 'Final') return `--tile:linear-gradient(135deg,#f8e08e,#c99a2e 60%,#f3d47a);--tile-fg:var(--ink)`;
+  return `--tile:#26262e;--tile-fg:#fff`;
+}
+
+function tileLabel(m) {
+  if (m.stage === 'Final') return '<b class="tile__big">Final</b>';
+  if (m.stage === 'Bronze Final') return '<b class="tile__big">Bronze<br>Final</b>';
+  const g = m.stage.match(/^Group ([A-H])$/);
+  const bra = /brazil/i.test(m.matchup) ? '<span class="tile__bra">BRA</span>' : '';
+  if (g) return `<span class="tile__grp">Group</span><b class="tile__big">${g[1]}</b>${bra}`;
+  const t = matchup(m.matchup);
+  return `<b class="tile__ko">${esc(t.a)}<i>v</i>${esc(t.b)}</b>`;
+}
+
+function dot(name) {
+  const c = memberColor(sel.member(name));
+  return `<span class="dot ${isDarkColor(c) ? 'dot--dark' : ''}" style="--av:${COLORS[c]}" title="${esc(name)}">${esc(initials(name))}</span>`;
+}
+
+function tile(m, scope) {
+  const rs = sel.rsvpsFor(m.id).filter((r) => r.status !== 'Skipping');
+  const going = rs.filter((r) => isAttending(r.status));
+  const maybe = rs.filter((r) => !isAttending(r.status));
+  const mine = rs.find((r) => same(r.member, store.me));
+  const dim = (scope === 'crew' && !rs.length) || (scope === 'mine' && !mine);
+  const people = [...going, ...maybe].map((r) => r.member);
+  const shown = people.slice(0, 3).map(dot).join('');
+  const more = people.length > 3 ? `<span class="dot dot--more">+${people.length - 3}</span>` : '';
+  const title = `#${m.id} ${m.matchup} — ${m.city}${going.length ? ` · ${going.length} going` : ''}${maybe.length ? ` · ${maybe.length} maybe` : ''}`;
+  return `<button class="tile ${mine ? 'tile--mine' : ''} ${dim ? 'tile--dim' : ''}" data-act="openMatch" data-id="${m.id}" style="${tileStyle(m)}" title="${esc(title)}">
+    <span class="tile__no">${m.id}</span>
+    ${tileLabel(m)}
+    ${people.length ? `<span class="tile__crew">${shown}${more}</span>` : ''}
+    ${mine ? `<span class="tile__me" title="You: ${esc(mine.status)}">✓</span>` : ''}
+  </button>`;
+}
+
+export function renderGrid(scope) {
+  const { matches } = store.data;
+  const cities = [...store.data.cities].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+  const days = allDays(matches);
+  const byKey = new Map(matches.map((m) => [`${m.city}|${m.date}`, m]));
+  const matchDays = new Set(matches.map((m) => m.date));
+  const stadium = (city) => matches.find((m) => m.city === city)?.stadium || '';
+
+  // Phase band: merge consecutive days of the same phase; rest days get a blank band cell.
+  const band = [];
+  days.forEach((d) => {
+    const phase = matchDays.has(d) ? phaseOf(matches.find((m) => m.date === d).stage) : '';
+    const last = band.at(-1);
+    if (last && last.phase === phase) last.span++;
+    else band.push({ phase, span: 1 });
+  });
+
+  // Rest days run together into one tall "REST DAY(S)" cell per stretch.
+  const restRuns = new Map();
+  days.forEach((d, i) => {
+    if (matchDays.has(d)) return;
+    const start = i > 0 && !matchDays.has(days[i - 1]) ? restRuns.get(days[i - 1]).start : d;
+    restRuns.set(d, { start, len: 0 });
+    restRuns.get(start).len++;
+  });
+
+  const today = new Date().toISOString().slice(0, 10);
+  const head = days
+    .map((d) => {
+      const dt = parseDate(d);
+      return `<th class="sched-day ${matchDays.has(d) ? '' : 'sched-day--rest'} ${d === today ? 'sched-day--today' : ''}" scope="col">
+        <span>${WD[dt.getDay()]}</span><b>${dt.getDate()}</b><span>${MO[dt.getMonth()]}</span></th>`;
+    })
+    .join('');
+
+  const rows = cities
+    .map((c, ci) => {
+      const cells = days
+        .map((d) => {
+          if (!matchDays.has(d)) {
+            const run = restRuns.get(d);
+            if (ci > 0 || run.start !== d) return '';
+            const len = restRuns.get(d).len;
+            return `<td class="sched-rest" rowspan="${cities.length}" colspan="${len}"><span>Rest day${len > 1 ? 's' : ''}</span></td>`;
+          }
+          const m = byKey.get(`${c.name}|${d}`);
+          return `<td class="sched-cell">${m ? tile(m, scope) : ''}</td>`;
+        })
+        .join('');
+      return `<tr><th class="sched-city" scope="row" style="${cityStyle(c.name)}"><a href="#/city/${slug(c.name)}">
+        <b>${esc(c.name)}</b><small>${esc(stadium(c.name))}</small></a></th>${cells}</tr>`;
+    })
+    .join('');
+
+  // Group legend with the teams pulled from the group-stage matchups.
+  const legend = 'ABCDEFGH'
+    .split('')
+    .map((g) => {
+      const teams = new Set();
+      matches
+        .filter((m) => m.stage === `Group ${g}`)
+        .forEach((m) => {
+          const t = matchup(m.matchup);
+          [t.a, t.b].filter(Boolean).forEach((x) => teams.add(x.trim()));
+        });
+      const sorted = [...teams].sort((a, b) => (/^[A-H]\d$/.test(a) ? 1 : 0) - (/^[A-H]\d$/.test(b) ? 1 : 0) || a.localeCompare(b));
+      return `<div class="legend-group" style="--tile:${GROUP_COLORS[g]}"><h4>Group ${g}</h4><ul>${sorted.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+    })
+    .join('');
+
+  return `<div class="sched-scroll" tabindex="0" aria-label="Match schedule grid. Scroll sideways for more days.">
+      <table class="sched">
+        <thead>
+          <tr class="sched-band"><th class="sched-corner" rowspan="2"><span>Tap a match to RSVP</span></th>
+            ${band.map((b) => `<th colspan="${b.span}" class="${b.phase ? '' : 'sched-band--rest'}"><span>${esc(b.phase)}</span></th>`).join('')}</tr>
+          <tr>${head}</tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <p class="sched-key">
+      <span><span class="dot" style="--av:${COLORS.cyan}">AB</span> crew going or interested</span>
+      <span><span class="tile__me tile__me--key">✓</span> you've RSVP'd</span>
+      <span><span class="sched-key__ko"></span> knockout (W = winner)</span>
+    </p>
+    <div class="legend">${legend}</div>`;
+}

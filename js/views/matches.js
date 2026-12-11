@@ -3,9 +3,10 @@
 import { store, sel } from '../store.js';
 import { esc, same, fmtDay, fmtWeekday, cityMeta, cityStyle, STATUSES, statusInfo, isAttending, COLORS, slug } from '../util.js';
 import { avatar, avatarStack, statusPill, openSheet, closeSheet, run, emptyState } from '../ui.js';
+import { renderGrid } from './schedule.js';
 
 const FKEY = 'wwc-match-filters';
-const filters = Object.assign({ scope: 'all', city: '', stage: '' }, JSON.parse(sessionStorage.getItem(FKEY) || '{}'));
+const filters = Object.assign({ view: 'grid', scope: 'all', city: '', stage: '' }, JSON.parse(sessionStorage.getItem(FKEY) || '{}'));
 const saveFilters = () => sessionStorage.setItem(FKEY, JSON.stringify(filters));
 
 const STAGE_GROUPS = [
@@ -95,33 +96,45 @@ export function render() {
   const chip = (c) =>
     `<button class="chip ${filters.city === c ? 'on' : ''}" data-act="setCity" data-v="${esc(c)}" style="${c ? cityStyle(c) : ''}">${c ? `<b>${esc(cityMeta(c).code)}</b> ${esc(c)}` : 'All cities'}</button>`;
 
-  return `<section class="page">
-    <header class="page-head">
-      <h1>Matches</h1>
-      <p>${matches.length} matches · ${cities.length} cities · tap a match to RSVP</p>
+  const grid = filters.view === 'grid';
+  const viewBtn = (k, label) => `<button class="seg__btn ${filters.view === k ? 'on' : ''}" data-act="setView" data-v="${k}">${label}</button>`;
+
+  return `<section class="page ${grid ? 'page--grid' : ''}">
+    <header class="page-head page-head--row">
+      <div>
+        <h1>Matches</h1>
+        <p>${matches.length} matches · ${cities.length} cities · tap a match to RSVP</p>
+      </div>
+      <div class="seg seg--view" role="group" aria-label="View">${viewBtn('grid', '▦ Grid')}${viewBtn('list', '☰ List')}</div>
     </header>
-    <div class="filters">
+    <div class="filters ${grid ? 'filters--grid' : ''}">
       <div class="seg">${seg('all', 'All')}${seg('crew', 'Crew going')}${seg('mine', 'Mine')}</div>
-      <select class="select" data-change="setStage" aria-label="Stage">
+      ${
+        grid
+          ? `<span class="filters__hint">${filters.scope === 'all' ? 'Faces = crew going or interested' : 'Other matches are faded'}</span>`
+          : `<select class="select" data-change="setStage" aria-label="Stage">
         ${STAGE_GROUPS.map(([v, l]) => `<option value="${esc(v)}" ${filters.stage === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
       </select>
-      <div class="chips scroll-x">${chip('')}${cities.map((c) => chip(c.name)).join('')}</div>
+      <div class="chips scroll-x">${chip('')}${cities.map((c) => chip(c.name)).join('')}</div>`
+      }
     </div>
     ${
-      list.length
-        ? [...byDate]
-            .map(
-              ([date, ms]) => `<div class="day-group">
+      grid
+        ? renderGrid(filters.scope)
+        : list.length
+          ? [...byDate]
+              .map(
+                ([date, ms]) => `<div class="day-group">
             <h3 class="day"><span class="day__wd">${fmtWeekday(date)}</span>${fmtDay(date)}</h3>
             <div class="match-grid">${ms.map((m) => matchCard(m)).join('')}</div>
           </div>`,
+              )
+              .join('')
+          : emptyState(
+              filters.scope === 'mine' ? "You haven't RSVP'd to anything yet" : 'No matches here',
+              filters.scope === 'mine' ? 'Switch to “All” and tap a match to say you’re going.' : 'Try clearing a filter.',
+              `<button class="btn" data-act="clearFilters">Clear filters</button>`,
             )
-            .join('')
-        : emptyState(
-            filters.scope === 'mine' ? "You haven't RSVP'd to anything yet" : 'No matches here',
-            filters.scope === 'mine' ? 'Switch to “All” and tap a match to say you’re going.' : 'Try clearing a filter.',
-            `<button class="btn" data-act="clearFilters">Clear filters</button>`,
-          )
     }
   </section>`;
 }
@@ -212,6 +225,11 @@ export function openMatch(id) {
 
 export const actions = {
   openMatch: (el) => openMatch(el.dataset.id),
+  setView(el) {
+    filters.view = el.dataset.v;
+    saveFilters();
+    store.emit();
+  },
   setScope(el) {
     filters.scope = el.dataset.v;
     saveFilters();
@@ -228,7 +246,7 @@ export const actions = {
     store.emit();
   },
   clearFilters() {
-    Object.assign(filters, { scope: 'all', city: '', stage: '' });
+    Object.assign(filters, { scope: 'all', city: '', stage: '' }); // keeps the view
     saveFilters();
     store.emit();
   },

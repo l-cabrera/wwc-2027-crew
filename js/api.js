@@ -10,7 +10,8 @@ import { mutations } from './mutations.js';
 import { SEED } from './data/seed.js';
 import { DEMO_EXTRAS } from './data/demo-extras.js';
 
-export const IS_DEMO = !CONFIG.API_URL;
+// Add ?demo to the address to try the app with sample data (stored in this browser only).
+export const IS_DEMO = !CONFIG.API_URL || new URLSearchParams(location.search).has('demo');
 export const DEMO_CODE = 'brasil27';
 
 export class ApiError extends Error {
@@ -89,3 +90,4 @@ function demoBackend() {
 }
 
 export const api = IS_DEMO ? demoBackend() : liveBackend(CONFIG.API_URL);
+export const STORAGE_PREFIX = IS_DEMO ? 'wwc-demo-' : 'wwc-';

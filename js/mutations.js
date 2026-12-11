@@ -6,12 +6,14 @@
 import { same, newId } from './util.js';
 
 function ensureMember(db, name, color = '') {
-  if (!db.members.some((m) => same(m.name, name))) db.members.push({ name, color });
+  if (!db.members.some((m) => same(m.name, name))) db.members.push({ name, color, photo: '' });
 }
 
 export const mutations = {
-  addMember(db, { color }, actor) {
-    ensureMember(db, actor, color || '');
+  /** `v` is a short version id; the photo data itself travels separately. */
+  setPhoto(db, { photo, v }, actor) {
+    ensureMember(db, actor);
+    db.members.find((m) => same(m.name, actor)).photo = photo ? v : '';
   },
 
   setRsvp(db, { match, status, qty, notes }, actor) {

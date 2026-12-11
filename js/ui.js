@@ -2,10 +2,13 @@
 
 import { esc, initials, memberColor, isDarkColor, COLORS, cityStyle, cityMeta, statusInfo } from './util.js';
 import { sel } from './store.js';
+import { photoUrl } from './photos.js';
 
 export function avatar(name, { size = '', ring = false } = {}) {
   const m = sel.member(name);
   const c = memberColor(m);
+  const url = photoUrl(m);
+  if (url) return `<span class="av av--photo ${size ? 'av--' + size : ''} ${ring ? 'av--ring' : ''}" style="--av:${COLORS[c]}" title="${esc(name)}"><img src="${url}" alt="" loading="lazy"></span>`;
   return `<span class="av ${size ? 'av--' + size : ''} ${ring ? 'av--ring' : ''} ${isDarkColor(c) ? 'av--dark' : ''}" style="--av:${COLORS[c]}" title="${esc(name)}">${esc(initials(name))}</span>`;
 }
 

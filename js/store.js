@@ -1,6 +1,7 @@
 // App state: who you are, the latest snapshot of the sheet, and the write path.
 
 import { api, STORAGE_PREFIX } from './api.js';
+import { syncPhotos, rememberPhoto } from './photos.js';
 import { mutations } from './mutations.js';
 import { newId, same, isAttending, rangesOverlap, inRange } from './util.js';
 
@@ -20,7 +21,8 @@ const listeners = new Set();
 let pending = 0;
 
 export const store = {
-  session: read(SESSION_KEY) || { code: '', member: '' },
+  // { code, member, pin }. `member` without `pin` means "picked a name, still needs the PIN".
+  session: { code: '', member: '', pin: '', ...(read(SESSION_KEY) || {}) },
   data: null,
   syncing: false,
   lastError: '',
@@ -42,40 +44,84 @@ export const store = {
     return this.session.member;
   },
 
+  /** Signed in all the way: group code, a name, and that name's PIN. */
+  get ready() {
+    return !!(this.session.code && this.data && this.session.member && this.session.pin);
+  },
+
+  saveSession(patch) {
+    this.session = { ...this.session, ...patch };
+    write(SESSION_KEY, this.session);
+  },
+
   /** Restore the cached snapshot so the app opens instantly, then refresh. */
   init() {
     if (this.session.code) this.data = read(CACHE_KEY);
+    if (this.data) syncPhotos(this.data.members, this.session.code).then((changed) => changed && this.emit());
   },
 
   setData(data) {
     this.data = data;
     write(CACHE_KEY, data);
     this.emit();
+    syncPhotos(data.members, this.session.code).then((changed) => changed && this.emit());
+  },
+
+  /** Upload (or with '' remove) your photo. Shows right away; rolls back if the sheet says no. */
+  async setPhoto(url) {
+    const v = url ? newId().slice(1, 13) : '';
+    const prev = sel.member(this.me);
+    rememberPhoto(this.me, v, url);
+    try {
+      await this.act('setPhoto', { photo: url, v });
+    } catch (e) {
+      // put the old one back (it is still cached under its own version unless we overwrote it)
+      if (!prev.photo) rememberPhoto(this.me, '', '');
+      throw e;
+    }
   },
 
   async login(code) {
     const data = await api.call('bootstrap', { code });
-    this.session = { code, member: '' };
-    write(SESSION_KEY, this.session);
+    this.saveSession({ code, member: '', pin: '' });
     this.setData(data);
   },
 
-  async chooseMember(name, color) {
-    name = name.trim();
-    this.session = { ...this.session, member: name };
-    write(SESSION_KEY, this.session);
-    if (!this.data.members.some((m) => same(m.name, name))) await this.act('addMember', { color });
-    else this.emit();
+  /** Step 1 of signing in as someone: pick the name (the PIN comes next). */
+  selectMember(name) {
+    this.saveSession({ member: name.trim(), pin: '' });
+    this.emit();
+  },
+
+  /** Step 2: the PIN. Checks it, or sets it if this name has none yet. */
+  async enterPin(pin) {
+    const m = sel.member(this.me);
+    try {
+      const data = await api.call(m.hasPin ? 'checkPin' : 'claimPin', { code: this.session.code, member: this.me, pin });
+      this.saveSession({ pin });
+      this.setData(data);
+    } catch (e) {
+      // The sheet's script is older than PINs: let people in until it is redeployed.
+      if (!/^Unknown action/.test(e.message)) throw e;
+      this.saveSession({ pin });
+      this.emit();
+    }
+  },
+
+  /** A new person: name, color and PIN in one go. */
+  async createMember(name, color, pin) {
+    const data = await api.call('addMember', { code: this.session.code, member: name, pin, color });
+    this.saveSession({ member: name, pin });
+    this.setData(data);
   },
 
   switchMember() {
-    this.session = { ...this.session, member: '' };
-    write(SESSION_KEY, this.session);
+    this.saveSession({ member: '', pin: '' });
     this.emit();
   },
 
   signOut() {
-    this.session = { code: '', member: '' };
+    this.session = { code: '', member: '', pin: '' };
     this.data = null;
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(CACHE_KEY);
@@ -115,12 +161,14 @@ export const store = {
     pending++;
     this.emit();
     try {
-      const data = await api.call(action, { code: this.session.code, member: this.me, ...payload });
+      const data = await api.call(action, { code: this.session.code, member: this.me, pin: this.session.pin, ...payload });
       pending--;
       if (pending === 0) this.setData(data);
     } catch (e) {
       pending--;
       this.data = before;
+      if (e.authError) this.saveSession({ pin: '' }); // PIN changed or reset: ask for it again
+      if (e.badCode) return this.signOut();
       this.emit();
       throw e;
     }

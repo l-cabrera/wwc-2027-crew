@@ -12,6 +12,11 @@
  * Every successful call (reads and writes) returns the full snapshot of
  * the group's data, so the app always ends up in sync with the sheet.
  *
+ * Who is who: viewing needs only the group code. Every change also needs the
+ * person's PIN, kept in the PIN column of the Members tab (only sheet editors
+ * can see it; it is never sent to the app). To reset someone's PIN, clear
+ * their cell (they pick a new one next time) or type a new 4-digit PIN.
+ *
  * Columns are found by their header text, not by position, so you can
  * reorder or add columns in the sheet without breaking anything — just
  * keep the header names below.
@@ -34,6 +39,7 @@ const TABS = {
   cities: 'Cities & Hangouts',
   trips: 'Travel & Lodging',
   places: 'Places & Plans',
+  photos: 'Photos',
 };
 
 const RSVP_STATUSES = ['Going', 'Interested', 'Extra Ticket', 'Need Ticket', 'Skipping'];
@@ -41,7 +47,16 @@ const LODGING_STATUSES = ['Booked', 'Open to Joint Airbnb', 'Need Lodging', 'Sta
 const LANDING_TIMES = ['Morning', 'Afternoon', 'Evening'];
 const PLACE_CATEGORIES = ['Food & Drink', 'Nightlife', 'Sightseeing', 'Beach & Outdoors', 'Watch Party', 'Other'];
 
-const MEMBER_HEADERS = ['Name', 'Color', 'Added'];
+const MEMBER_HEADERS = ['Name', 'Color', 'Added', 'PIN', 'Photo'];
+const PHOTO_HEADERS = ['Name', 'Version', 'Photo', 'Updated'];
+
+const PIN_MAX_TRIES = 5; // wrong PINs in a row before a name is locked…
+const PIN_LOCK_SECONDS = 15 * 60; // …for this long
+
+// Actions anyone with the group code may call. Every other action needs the
+// member's PIN; these three handle PINs themselves.
+const READ_ACTIONS = { bootstrap: true, photos: true };
+const PIN_ACTIONS = { checkPin: true, claimPin: true, addMember: true };
 const PLACE_HEADERS = ['ID', 'City', 'Title', 'Category', 'Date', 'Time', 'Link', 'Notes', 'Added By', 'Going', 'Created'];
 
 // ---------------------------------------------------------------------------
@@ -70,9 +85,11 @@ function doPost(e) {
 
   try {
     const data = withLock_(function () {
-      if (req.action !== 'bootstrap') {
+      if (req.action === 'photos') return action(req);
+      if (!READ_ACTIONS[req.action]) {
         const actor = clean_(req.member, 60);
         if (!actor) throw new Error('Pick your name first.');
+        if (!PIN_ACTIONS[req.action]) checkPin_(actor, req.pin);
         action(req, actor);
       }
       return snapshot_();
@@ -90,12 +107,60 @@ function doPost(e) {
 const ACTIONS = {
   bootstrap: function () {},
 
-  addMember: function (req, actor) {
+  /** Photos for the given names: [{ name, v, url }]. Group code only. */
+  photos: function (req) {
+    if (!optionalTab_(TABS.photos)) return { photos: [] };
+    const want = {};
+    (req.names || []).forEach(function (n) { want[norm_(n)] = true; });
+    const out = [];
+    rows_(TABS.photos, 'Name', function (t, r) {
+      const name = String(t.get(r, 'Name')).trim();
+      if (name && want[norm_(name)]) out.push({ name: name, v: String(t.get(r, 'Version')), url: String(t.get(r, 'Photo')) });
+      return null;
+    });
+    return { photos: out };
+  },
+
+  /** Sign in as an existing member: just verifies the PIN. */
+  checkPin: function (req, actor) {
+    checkPin_(actor, req.pin);
+  },
+
+  /** First sign-in for a member who has no PIN yet: sets it. */
+  claimPin: function (req, actor) {
+    const pin = validPin_(req.pin);
     const t = ensureTab_(TABS.members, MEMBER_HEADERS);
-    const rowIdx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
-    if (rowIdx >= 0) return;
-    const color = clean_(req.color, 20);
-    t.write(t.freeRow('Name', ['Name', 'Color']), { Name: actor, Color: color, Added: new Date() });
+    const idx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
+    if (idx >= 0 && pinOf_(t.get(t.values[idx], 'PIN'))) throw new Error('already_has_pin');
+    if (idx >= 0) t.write(t.sheetRow(idx), { PIN: "'" + pin });
+    else t.write(t.freeRow('Name', ['Name', 'Color']), { Name: actor, Color: '', Added: new Date(), PIN: "'" + pin });
+  },
+
+  /** A brand-new person joins with a color and a PIN. */
+  addMember: function (req, actor) {
+    const pin = validPin_(req.pin);
+    const t = ensureTab_(TABS.members, MEMBER_HEADERS);
+    if (t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); }) >= 0 || nameInData_(actor)) throw new Error('name_taken');
+    t.write(t.freeRow('Name', ['Name', 'Color']), { Name: actor, Color: clean_(req.color, 20), Added: new Date(), PIN: "'" + pin });
+  },
+
+  /** Save (or with an empty photo, remove) your profile photo. */
+  setPhoto: function (req, actor) {
+    const url = String(req.photo || '');
+    if (url && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(url) || url.length > 48000)) throw new Error('That photo could not be saved. Try another one.');
+    const v = url ? (/^[a-z0-9]{4,24}$/i.test(String(req.v || '')) ? String(req.v) : newId_()) : '';
+    const photos = ensureTab_(TABS.photos, PHOTO_HEADERS);
+    if (!photos.sh.isSheetHidden()) photos.sh.hideSheet();
+    const pIdx = photos.findIndex(function (r) { return same_(photos.get(r, 'Name'), actor); });
+    if (url) {
+      const row = pIdx >= 0 ? photos.sheetRow(pIdx) : photos.freeRow('Name', ['Name', 'Photo']);
+      photos.write(row, { Name: actor, Version: v, Photo: url, Updated: new Date() });
+    } else if (pIdx >= 0) {
+      photos.clear(photos.sheetRow(pIdx), PHOTO_HEADERS);
+    }
+    const t = ensureTab_(TABS.members, MEMBER_HEADERS);
+    const idx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
+    if (idx >= 0) t.write(t.sheetRow(idx), { Photo: v });
   },
 
   setRsvp: function (req, actor) {
@@ -285,14 +350,17 @@ function snapshot_() {
   // Members = the Members tab, plus anyone who appears in the data but was added by hand.
   const members = [];
   const seen = {};
-  function addM(name, color) {
+  function addM(name, color, hasPin, photo) {
     name = String(name || '').trim();
     if (!name || seen[name.toLowerCase()]) return;
     seen[name.toLowerCase()] = true;
-    members.push({ name: name, color: color || '' });
+    members.push({ name: name, color: color || '', hasPin: !!hasPin, photo: photo || '' });
   }
   if (optionalTab_(TABS.members)) {
-    rows_(TABS.members, 'Name', function (t, r) { addM(t.get(r, 'Name'), String(t.get(r, 'Color'))); return null; });
+    rows_(TABS.members, 'Name', function (t, r) {
+      addM(t.get(r, 'Name'), String(t.get(r, 'Color')), !!pinOf_(t.get(r, 'PIN')), String(t.get(r, 'Photo')));
+      return null;
+    });
   }
   rsvps.forEach(function (r) { addM(r.member); });
   trips.forEach(function (r) { addM(r.member); });
@@ -336,7 +404,11 @@ function tripsWithIds_(tz) {
 // ---------------------------------------------------------------------------
 
 function setup() {
-  ensureTab_(TABS.members, MEMBER_HEADERS);
+  const members = ensureTab_(TABS.members, MEMBER_HEADERS);
+  // Keep PINs as text so a PIN like 0042 keeps its zeros.
+  members.sh.getRange(1, members.cols['PIN'] + 1, members.sh.getMaxRows(), 1).setNumberFormat('@');
+  const photos = ensureTab_(TABS.photos, PHOTO_HEADERS);
+  if (!photos.sh.isSheetHidden()) photos.sh.hideSheet();
   const places = ensureTab_(TABS.places, PLACE_HEADERS);
   places.sh.getRange(1, places.cols['Time'] + 1, places.sh.getMaxRows(), 1).setNumberFormat('@');
   table_(TABS.trips, 'Member Name').ensureColumn('ID');
@@ -438,6 +510,50 @@ function ensureTab_(name, headers) {
   const t = table_(name, headers[0]);
   headers.forEach(function (h) { t.ensureColumn(h); });
   return t;
+}
+
+// ---------------------------------------------------------------------------
+// PINs
+// ---------------------------------------------------------------------------
+
+/** The stored PIN as a 4+ digit string ('' if none). Survives a cell turning 0042 into 42. */
+function pinOf_(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^\d+$/.test(s) ? (s.length < 4 ? ('0000' + s).slice(-4) : s) : s;
+}
+
+function validPin_(pin) {
+  pin = String(pin || '').trim();
+  if (!/^\d{4}$/.test(pin)) throw new Error('Pick a 4-digit PIN.');
+  return pin;
+}
+
+/** Throws unless `pin` is this member's PIN. Locks the name after too many misses. */
+function checkPin_(actor, pin) {
+  const t = ensureTab_(TABS.members, MEMBER_HEADERS);
+  const idx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
+  const stored = idx >= 0 ? pinOf_(t.get(t.values[idx], 'PIN')) : '';
+  if (!stored) throw new Error('pin_required');
+
+  const cache = CacheService.getScriptCache();
+  const key = 'pinfail:' + norm_(actor);
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= PIN_MAX_TRIES) throw new Error('locked');
+  if (String(pin || '').trim() !== stored) {
+    cache.put(key, String(fails + 1), PIN_LOCK_SECONDS);
+    throw new Error(fails + 1 >= PIN_MAX_TRIES ? 'locked' : 'bad_pin');
+  }
+  if (fails) cache.remove(key);
+}
+
+/** True if the name already appears in RSVPs, travel or plans (typed in by hand). */
+function nameInData_(name) {
+  const snap = { rsvps: 'Member Name', trips: 'Member Name' };
+  for (const k in snap) {
+    const t = table_(TABS[k], snap[k]);
+    if (t.findIndex(function (r) { return same_(t.get(r, snap[k]), name); }) >= 0) return true;
+  }
+  return false;
 }
 
 function addMemberIfMissing_(name) {

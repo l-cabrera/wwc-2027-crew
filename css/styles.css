@@ -276,6 +276,24 @@ body[data-screen='join'] .view { max-width: none; padding: 0; }
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Account: photo + PIN ---------- */
+.me-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; padding-right: 36px; }
+.me-head .sheet-title { margin: 0 0 8px; }
+.me-head__actions { display: flex; align-items: center; gap: 12px; }
+.me-photo { position: relative; cursor: pointer; flex: none; }
+.me-photo__edit {
+  position: absolute; right: -2px; bottom: -2px;
+  width: 26px; height: 26px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--yellow); border: 2px solid var(--ink); font-size: 12px;
+}
+.pin-who { display: flex; align-items: center; gap: 12px; font: 800 18px var(--body); margin-bottom: 14px; }
+.pin-input {
+  font: 400 30px/1 var(--display) !important;
+  letter-spacing: 0.5em;
+  text-align: center;
+  padding-left: 0.5em !important;
+}
 #sheet-root.locked .sheet__x { opacity: 0.3; cursor: wait; }
 #sheet-root.locked .sheet-backdrop { cursor: wait; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
@@ -383,6 +401,9 @@ fieldset legend { margin-bottom: 8px; padding: 0; }
 .av--lg { width: 42px; height: 42px; font-size: 15px; }
 .av--ring { border-color: #fff; width: 34px; height: 34px; }
 .av--more { background: var(--ink); color: #fff; font-size: 10px; }
+.av--xl { width: 72px; height: 72px; font-size: 24px; border-width: 3px; }
+.av--photo { overflow: hidden; padding: 0; }
+.av--photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
 .av-stack { display: inline-flex; }
 .av-stack .av + .av { margin-left: -6px; }
 

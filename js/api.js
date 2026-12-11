@@ -13,24 +13,39 @@ import { DEMO_EXTRAS } from './data/demo-extras.js';
 // Add ?demo to the address to try the app with sample data (stored in this browser only).
 export const IS_DEMO = !CONFIG.API_URL || new URLSearchParams(location.search).has('demo');
 export const DEMO_CODE = 'brasil27';
+export const DEMO_PIN = '1234';
+
+// Error codes the backend uses, turned into words people understand.
+const MESSAGES = {
+  bad_code: 'That group code is not right.',
+  bad_pin: 'That PIN is not right.',
+  locked: 'Too many wrong PINs. This name is locked for 15 minutes. Ask the organizer if you forgot it.',
+  pin_required: 'Set a PIN for your name first.',
+  already_has_pin: 'This name already has a PIN. Enter it instead.',
+  name_taken: 'That name is taken. Pick it from the list if it is you.',
+};
+// These mean "your saved PIN doesn't work any more": the app asks for it again.
+export const AUTH_ERRORS = ['bad_pin', 'locked', 'pin_required'];
 
 export class ApiError extends Error {
-  constructor(message, { badCode = false } = {}) {
-    super(message);
-    this.badCode = badCode;
+  constructor(codeOrMessage) {
+    super(MESSAGES[codeOrMessage] || codeOrMessage);
+    this.code = MESSAGES[codeOrMessage] ? codeOrMessage : '';
+    this.badCode = codeOrMessage === 'bad_code';
+    this.authError = AUTH_ERRORS.includes(codeOrMessage);
   }
 }
 
 function liveBackend(url) {
   return {
-    async call(action, { code, member, ...payload }) {
+    async call(action, payload) {
       let res;
       try {
         res = await fetch(url, {
           method: 'POST',
           // text/plain keeps this a "simple" request, so no CORS preflight (Apps Script can't answer one).
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, code, member, ...payload }),
+          body: JSON.stringify({ action, ...payload }),
           redirect: 'follow',
         });
       } catch {
@@ -42,13 +57,15 @@ function liveBackend(url) {
       } catch {
         throw new ApiError('The spreadsheet sent back something unexpected. Is the Apps Script deployed?');
       }
-      if (!body.ok) throw new ApiError(body.error === 'bad_code' ? 'That group code is not right.' : body.error, { badCode: body.error === 'bad_code' });
+      if (!body.ok) throw new ApiError(body.error);
       return body.data;
     },
   };
 }
 
-const DEMO_KEY = 'wwc-demo-db-v1';
+// Demo mode: a fake backend in localStorage that follows the same rules as Code.gs.
+const DEMO_KEY = 'wwc-demo-db-v2';
+const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 function demoBackend() {
   const load = () => {
@@ -57,32 +74,70 @@ function demoBackend() {
       if (saved?.matches) return saved;
     } catch {}
     return structuredClone({
-      members: DEMO_EXTRAS.members,
+      members: DEMO_EXTRAS.members.map((m) => ({ ...m, pin: DEMO_PIN, photo: '' })),
       matches: SEED.matches,
       cities: SEED.cities,
       rsvps: [...SEED.rsvps, ...DEMO_EXTRAS.rsvps],
       trips: DEMO_EXTRAS.trips,
       places: DEMO_EXTRAS.places,
+      photoData: {},
     });
   };
+  const save = (db) => localStorage.setItem(DEMO_KEY, JSON.stringify(db));
+  // What the app sees: never the PINs or the photo data.
+  const snapshot = (db) => {
+    const { photoData, ...rest } = db;
+    return { ...rest, members: db.members.map(({ pin, ...m }) => ({ ...m, hasPin: !!pin })), at: new Date().toISOString() };
+  };
+  const pinCheck = (db, member, pin) => {
+    const m = db.members.find((x) => same(x.name, member));
+    if (!m?.pin) throw new ApiError('pin_required');
+    if (String(pin || '') !== m.pin) throw new ApiError('bad_pin');
+  };
+  const validPin = (pin) => {
+    if (!/^\d{4}$/.test(String(pin || ''))) throw new ApiError('Pick a 4-digit PIN.');
+    return String(pin);
+  };
+
   return {
-    async call(action, { code, member, ...payload }) {
+    async call(action, { code, member, pin, ...payload }) {
       // Feel like a network. Add &slow to the address to feel like the real sheet (~2s).
       await new Promise((r) => setTimeout(r, new URLSearchParams(location.search).has('slow') ? 2000 : 250));
-      if (String(code).trim().toLowerCase() !== DEMO_CODE) throw new ApiError('That group code is not right.', { badCode: true });
+      if (String(code).trim().toLowerCase() !== DEMO_CODE) throw new ApiError('bad_code');
       const db = load();
-      if (action !== 'bootstrap') {
+      if (action === 'bootstrap') return snapshot(db);
+      if (action === 'photos') {
+        const want = (payload.names || []).map((n) => n.toLowerCase());
+        return { photos: Object.entries(db.photoData).filter(([k]) => want.includes(k)).map(([, p]) => p) };
+      }
+      if (!member) throw new ApiError('Pick your name first.');
+
+      if (action === 'checkPin') pinCheck(db, member, pin);
+      else if (action === 'claimPin') {
+        const m = db.members.find((x) => same(x.name, member));
+        if (m?.pin) throw new ApiError('already_has_pin');
+        if (m) m.pin = validPin(pin);
+        else db.members.push({ name: member, color: '', pin: validPin(pin), photo: '' });
+      } else if (action === 'addMember') {
+        const taken = db.members.some((x) => same(x.name, member)) || db.rsvps.some((r) => same(r.member, member)) || db.trips.some((t) => same(t.member, member));
+        if (taken) throw new ApiError('name_taken');
+        db.members.push({ name: member, color: payload.color || '', pin: validPin(pin), photo: '' });
+      } else {
+        pinCheck(db, member, pin);
         const fn = mutations[action];
         if (!fn) throw new ApiError('Unknown action: ' + action);
-        if (!member) throw new ApiError('Pick your name first.');
         try {
           fn(db, structuredClone(payload), member);
         } catch (e) {
           throw new ApiError(e.message);
         }
-        localStorage.setItem(DEMO_KEY, JSON.stringify(db));
+        if (action === 'setPhoto') {
+          if (payload.photo) db.photoData[member.toLowerCase()] = { name: member, v: payload.v, url: payload.photo };
+          else delete db.photoData[member.toLowerCase()];
+        }
       }
-      return { ...db, at: new Date().toISOString() };
+      save(db);
+      return snapshot(db);
     },
     reset() {
       localStorage.removeItem(DEMO_KEY);

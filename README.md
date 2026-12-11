@@ -34,8 +34,8 @@ sample-data version anyway. It's stored separately and never touches the sheet.
 3. **Project Settings** (gear icon) → **Script properties** → **Add script property**:
    `GROUP_CODE` = the code your crew will type (e.g. `vamos2027`). It isn't case-sensitive.
 4. Back in the editor, choose the `setup` function in the toolbar and click **Run**. Approve the permissions.
-   This creates the **Members** and **Places & Plans** tabs, adds an **ID** column to *Travel & Lodging*,
-   and adds everyone already in the sheet to Members.
+   This creates the **Members**, **Places & Plans** and (hidden) **Photos** tabs, adds an **ID** column
+   to *Travel & Lodging*, and adds everyone already in the sheet to Members.
 
 ### 2. Deploy it as a web app
 1. **Deploy → New deployment** → type **Web app**.
@@ -64,13 +64,25 @@ Just don't rename these headers:
 | RSVP Log | one row per person per match | Member Name, Match #, RSVP Status, Ticket Qty, Notes / Contact |
 | Travel & Lodging | one row per person per city stay | Member Name, Host City, Arrival Date, Landing Time, Departure Date, Lodging Status, Hotel / Airbnb Name, Address / Neighborhood, Notes / Flight Info, ID |
 | Cities & Hangouts | read only (the crew guide) | Host City, Travel Dates, Lodging Status, Accommodation Notes, Best Neighborhoods to Stay, Places to Party & Nightlife, Must-Visit Between Games |
-| Members | the name picker | Name, Color, Added |
+| Members | the name picker, PINs | Name, Color, Added, PIN, Photo |
+| Photos (hidden) | profile pictures, one small image per person | Name, Version, Photo, Updated |
 | Places & Plans | joinable plans | ID, City, Title, Category, Date, Time, Link, Notes, Added By, Going, Created |
 
 *Group Intake* and *Trip Hub* aren't used by the app. They can stay or go.
 
 Organizers can still edit the sheet by hand: rows typed directly into the sheet show up in the app
 (travel rows get an ID the first time the app reads them). The Matchup column is the one to update after the draw.
+
+**PINs.** Seeing everything needs only the group code. Changing anything needs your own 4-digit PIN,
+picked when you join (people already in the sheet pick one the first time they sign in).
+The PIN column in *Members* is visible only to sheet editors and never sent to the app.
+Five wrong PINs in a row lock that name for 15 minutes.
+If someone forgets theirs, read it to them from the sheet, or clear the cell so they can pick a new one.
+Someone could claim a name before its owner does; if that happens, clear the PIN cell.
+
+**Photos.** People add one from the menu (tap your avatar, top right). The app crops and shrinks it
+on the phone to a ~20 KB square, stored in the hidden *Photos* tab, and each phone caches it.
+Delete a row there to remove a photo.
 
 **Rules the script enforces:** you can only edit or delete your own travel and RSVPs, and only the person
 who added a plan can edit or delete it. Anyone can join a plan. Text that looks like a formula
@@ -86,6 +98,7 @@ js/api.js             data layer: live (Apps Script) or demo backend
 js/mutations.js       write rules, shared by demo mode and instant UI updates
 js/store.js           session, cached snapshot, optimistic writes, selectors
 js/ui.js              avatars, bottom sheets, toasts, chevron cards
+js/photos.js          photo resize, upload cache
 js/views/*.js         join, matches, trip, cities, city, forms
 js/data/seed.js       copy of the sheet's matches & city guide (demo mode only)
 js/data/demo-extras.js  made-up sample people and plans (demo mode only)

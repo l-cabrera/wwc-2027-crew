@@ -1,10 +1,11 @@
 // App shell: routing, rendering, event wiring, background refresh.
 
-import { store } from './store.js';
+import { store, sel } from './store.js';
 import { api, IS_DEMO } from './api.js';
 import { CONFIG } from './config.js';
 import { esc } from './util.js';
-import { avatar, openSheet, closeSheet, sheetIsOpen, toast } from './ui.js';
+import { avatar, openSheet, closeSheet, sheetIsOpen, toast, run } from './ui.js';
+import { squareThumb } from './photos.js';
 import * as join from './views/join.js';
 import * as matches from './views/matches.js';
 import * as trip from './views/trip.js';
@@ -15,7 +16,21 @@ const ROUTES = { matches, trip, cities, city };
 
 const shellActions = {
   openMenu() {
-    openSheet(`<h2 class="sheet-title">Hi, ${esc(store.me)}</h2>
+    const hasPhoto = !!sel.member(store.me).photo;
+    openSheet(`<div class="me-head">
+        <label class="me-photo" title="Change your photo">
+          ${avatar(store.me, { size: 'xl' })}
+          <span class="me-photo__edit" aria-hidden="true">📷</span>
+          <input type="file" accept="image/*" data-change="pickPhoto" hidden>
+        </label>
+        <div>
+          <h2 class="sheet-title">Hi, ${esc(store.me)}</h2>
+          <div class="me-head__actions">
+            <label class="btn btn--sm">${hasPhoto ? 'Change photo' : 'Add a photo'}<input type="file" accept="image/*" data-change="pickPhoto" hidden></label>
+            ${hasPhoto ? '<button class="link-btn" data-act="removePhoto">Remove</button>' : ''}
+          </div>
+        </div>
+      </div>
       <div class="menu">
         <button class="menu__item" data-act="refreshNow">↻ Refresh from the sheet</button>
         <button class="menu__item" data-act="switchMember">👤 I'm not ${esc(store.me)}</button>
@@ -24,6 +39,21 @@ const shellActions = {
       </div>
       <p class="muted small">${IS_DEMO ? 'Demo mode: changes stay in this browser.' : 'Everything you save goes straight into the group spreadsheet.'}
       ${store.data?.at ? `<br>Last synced ${new Date(store.data.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''}</p>`);
+  },
+  async pickPhoto(input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    const label = input.closest('.sheet')?.querySelector('.me-head__actions .btn');
+    let url;
+    try {
+      url = await squareThumb(file);
+    } catch (e) {
+      return toast(e.message, 'err');
+    }
+    if (await run(() => store.setPhoto(url), 'Photo saved ✓', { button: label, busyLabel: 'Uploading…' })) shellActions.openMenu();
+  },
+  async removePhoto(el) {
+    if (await run(() => store.setPhoto(''), 'Photo removed', { button: el, busyLabel: 'Removing…' })) shellActions.openMenu();
   },
   async refreshNow() {
     closeSheet();
@@ -58,8 +88,7 @@ let lastRouteKey = '';
 
 function render() {
   const view = $('#view');
-  const signedIn = store.session.code && store.data;
-  const ready = signedIn && store.me;
+  const ready = store.ready;
 
   document.body.dataset.screen = ready ? 'app' : 'join';
   $('#demo-flag').hidden = !IS_DEMO;
@@ -69,8 +98,9 @@ function render() {
     return;
   }
   if (!ready) {
+    closeSheet({ force: true }); // e.g. the PIN stopped working mid-save
     // Don't wipe the join screen while someone is typing in it.
-    const key = store.session.code ? 'join-name' : 'join-code';
+    const key = !store.session.code ? 'join-code' : store.me ? `join-pin/${store.me}/${sel.member(store.me).hasPin}` : 'join-name';
     if (lastRouteKey !== key) view.innerHTML = join.render();
     lastRouteKey = key;
     return;

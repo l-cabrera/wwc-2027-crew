@@ -8,6 +8,8 @@ The Google Sheet stays the backend. The app is a nicer way to read and write it.
   (Going / Interested / Need a ticket / Have extra ticket) and see who's going.
 - **My trip**: your city stays in date order, with your matches and plans inside each one,
   who else is in town those days, and a nudge when you RSVP'd to a match but haven't logged travel there.
+- **Crew**: everyone in the group; tap someone to see the matches they're going to, interested in or
+  need tickets for, their travel and plans, and which matches you're both down for.
 - **Cities**: per city, a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
   overlapping nights), joinable places and plans, the matches there, and the crew guide from the sheet.
 
@@ -52,6 +54,13 @@ Everyone else goes through the app and the group code.
 ### 4. Updating the script later
 After editing `Code.gs`: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
 The URL stays the same.
+
+## The draw
+
+Teams, flags and the play-offs live in [`js/data/teams.js`](js/data/teams.js). Fill in `DRAW`
+(`A2: 'JPN'`, …) and set each play-off's `winner` when known. Every "A2"-style placeholder in the
+sheet's Matchup column then shows as the real team with its flag, and a team filter appears on Matches.
+The sheet itself doesn't have to change. Flags load from flagcdn.com.
 
 ## How the sheet is used
 
@@ -99,7 +108,9 @@ js/mutations.js       write rules, shared by demo mode and instant UI updates
 js/store.js           session, cached snapshot, optimistic writes, selectors
 js/ui.js              avatars, bottom sheets, toasts, chevron cards
 js/photos.js          photo resize, upload cache
-js/views/*.js         join, matches, trip, cities, city, forms
+js/views/*.js         join, matches, schedule (grid), trip, cities, city, crew, forms
+js/teams.js           matchup text → teams with flags
+js/data/teams.js      the 32 teams, play-offs and the draw  ← fill in after the draw
 js/data/seed.js       copy of the sheet's matches & city guide (demo mode only)
 js/data/demo-extras.js  made-up sample people and plans (demo mode only)
 apps-script/Code.gs   the backend: paste into the spreadsheet's Apps Script

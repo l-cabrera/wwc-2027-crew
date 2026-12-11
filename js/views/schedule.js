@@ -4,7 +4,8 @@
 
 import { store, sel } from '../store.js';
 import { esc, same, slug, parseDate, cityMeta, cityStyle, isAttending, TOURNAMENT, COLORS, memberColor, initials, isDarkColor } from '../util.js';
-import { matchup } from './matches.js';
+import { matchup, playsIn } from './matches.js';
+import { resolveSide, sideShort, sideHtml } from '../teams.js';
 
 export const GROUP_COLORS = {
   A: '#fde58a',
@@ -50,9 +51,12 @@ function tileLabel(m) {
   if (m.stage === 'Final') return '<b class="tile__big">Final</b>';
   if (m.stage === 'Bronze Final') return '<b class="tile__big">Bronze<br>Final</b>';
   const g = m.stage.match(/^Group ([A-H])$/);
-  const bra = /brazil/i.test(m.matchup) ? '<span class="tile__bra">BRA</span>' : '';
-  if (g) return `<span class="tile__grp">Group</span><b class="tile__big">${g[1]}</b>${bra}`;
   const t = matchup(m.matchup);
+  if (g) {
+    // After the draw: the two teams with flags. Before: "Group B".
+    if (resolveSide(t.a) || resolveSide(t.b)) return `<span class="tile__teams">${sideShort(t.a)}<i>v</i>${sideShort(t.b)}</span>`;
+    return `<span class="tile__grp">Group</span><b class="tile__big">${g[1]}</b>`;
+  }
   return `<b class="tile__ko">${esc(t.a)}<i>v</i>${esc(t.b)}</b>`;
 }
 
@@ -63,17 +67,22 @@ function dot(r) {
   return `<span class="dot ${going ? (isDarkColor(c) ? 'dot--dark' : '') : 'dot--maybe'}" style="--av:${COLORS[c]}" title="${esc(r.member)}: ${going ? 'going' : esc(r.status.toLowerCase())}">${esc(initials(r.member))}</span>`;
 }
 
-function tile(m, scope) {
+function tile(m, scope, team) {
   const rs = sel.rsvpsFor(m.id).filter((r) => r.status !== 'Skipping');
   const going = rs.filter((r) => isAttending(r.status));
   const maybe = rs.filter((r) => !isAttending(r.status));
   const mine = rs.find((r) => same(r.member, store.me));
-  const dim = (scope === 'crew' && !going.length) || (scope === 'mine' && !mine);
+  // Crew / Mine filters: going = full color, only interested = half faded, nobody = faded.
+  const level =
+    scope === 'crew' ? (going.length ? 'full' : rs.length ? 'half' : 'dim')
+    : scope === 'mine' ? (!mine ? 'dim' : isAttending(mine.status) ? 'full' : 'half')
+    : 'full';
+  const off = team && !playsIn(m, team);
   const people = [...going, ...maybe];
   const shown = people.slice(0, 3).map(dot).join('');
   const more = people.length > 3 ? `<span class="dot dot--more">+${people.length - 3}</span>` : '';
   const title = `#${m.id} ${m.matchup} — ${m.city}${going.length ? ` · ${going.length} going` : ''}${maybe.length ? ` · ${maybe.length} maybe` : ''}`;
-  return `<button class="tile ${mine ? 'tile--mine' : ''} ${dim ? 'tile--dim' : ''}" data-act="openMatch" data-id="${m.id}" style="${tileStyle(m)}" title="${esc(title)}">
+  return `<button class="tile ${mine ? 'tile--mine' : ''} ${off ? 'tile--dim' : level !== 'full' ? 'tile--' + level : ''}" data-act="openMatch" data-id="${m.id}" style="${tileStyle(m)}" title="${esc(title)}">
     <span class="tile__no">${m.id}</span>
     ${tileLabel(m)}
     ${people.length ? `<span class="tile__crew">${shown}${more}</span>` : ''}
@@ -82,7 +91,7 @@ function tile(m, scope) {
   </button>`;
 }
 
-export function renderGrid(scope) {
+export function renderGrid(scope, team = '') {
   const { matches } = store.data;
   const cities = [...store.data.cities].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
   const days = allDays(matches);
@@ -128,7 +137,7 @@ export function renderGrid(scope) {
             return `<td class="sched-rest" rowspan="${cities.length}" colspan="${len}"><span>Rest day${len > 1 ? 's' : ''}</span></td>`;
           }
           const m = byKey.get(`${c.name}|${d}`);
-          return `<td class="sched-cell">${m ? tile(m, scope) : ''}</td>`;
+          return `<td class="sched-cell">${m ? tile(m, scope, team) : ''}</td>`;
         })
         .join('');
       return `<tr><th class="sched-city" scope="row" style="${cityStyle(c.name)}"><a href="#/city/${slug(c.name)}">
@@ -148,7 +157,7 @@ export function renderGrid(scope) {
           [t.a, t.b].filter(Boolean).forEach((x) => teams.add(x.trim()));
         });
       const sorted = [...teams].sort((a, b) => (/^[A-H]\d$/.test(a) ? 1 : 0) - (/^[A-H]\d$/.test(b) ? 1 : 0) || a.localeCompare(b));
-      return `<div class="legend-group" style="--tile:${GROUP_COLORS[g]}"><h4>Group ${g}</h4><ul>${sorted.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+      return `<div class="legend-group" style="--tile:${GROUP_COLORS[g]}"><h4>Group ${g}</h4><ul>${sorted.map((t) => `<li>${sideHtml(t)}</li>`).join('')}</ul></div>`;
     })
     .join('');
 

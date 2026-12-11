@@ -11,8 +11,9 @@ import * as matches from './views/matches.js';
 import * as trip from './views/trip.js';
 import * as cities from './views/cities.js';
 import * as city from './views/city.js';
+import * as crew from './views/crew.js';
 
-const ROUTES = { matches, trip, cities, city };
+const ROUTES = { matches, trip, cities, city, crew };
 
 const shellActions = {
   openMenu() {
@@ -76,7 +77,7 @@ const shellActions = {
   },
 };
 
-const ACTIONS = Object.assign({}, join.actions, matches.actions, trip.actions, cities.actions, city.actions, shellActions);
+const ACTIONS = Object.assign({}, join.actions, matches.actions, trip.actions, cities.actions, city.actions, crew.actions, shellActions);
 
 function currentRoute() {
   const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');

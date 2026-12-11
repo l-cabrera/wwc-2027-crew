@@ -4,9 +4,11 @@ import { store, sel } from '../store.js';
 import { esc, same, fmtDay, fmtWeekday, cityMeta, cityStyle, STATUSES, statusInfo, isAttending, COLORS, slug } from '../util.js';
 import { avatar, avatarStack, statusPill, openSheet, run, emptyState } from '../ui.js';
 import { renderGrid } from './schedule.js';
+import { sideHtml, teamCodes, drawIsIn } from '../teams.js';
+import { TEAMS } from '../data/teams.js';
 
 const FKEY = 'wwc-match-filters';
-const filters = Object.assign({ view: 'grid', scope: 'all', city: '', stage: '' }, JSON.parse(sessionStorage.getItem(FKEY) || '{}'));
+const filters = Object.assign({ view: 'grid', scope: 'all', city: '', stage: '', team: '' }, JSON.parse(sessionStorage.getItem(FKEY) || '{}'));
 const saveFilters = () => sessionStorage.setItem(FKEY, JSON.stringify(filters));
 
 const STAGE_GROUPS = [
@@ -31,9 +33,15 @@ export function matchup(s) {
   return { label, a: a || inner, b: b || '' };
 }
 
+/** Does this team play in the match? */
+export function playsIn(m, code) {
+  const t = matchup(m.matchup);
+  return teamCodes(t.a, t.b).includes(code);
+}
+
 export const teamsHtml = (s) => {
   const t = matchup(s);
-  return `${t.label ? `<span class="teams__label">${esc(t.label)}</span>` : ''}<span class="teams">${esc(t.a)}${t.b ? ` <i>vs</i> ${esc(t.b)}` : ''}</span>`;
+  return `${t.label ? `<span class="teams__label">${esc(t.label)}</span>` : ''}<span class="teams">${sideHtml(t.a)}${t.b ? ` <i>vs</i> ${sideHtml(t.b)}` : ''}</span>`;
 };
 
 function crewSummary(rsvps) {
@@ -83,8 +91,9 @@ export function render() {
   const list = matches.filter((m) => {
     if (filters.city && m.city !== filters.city) return false;
     if (!stageMatches(m)) return false;
+    if (filters.team && !playsIn(m, filters.team)) return false;
     const rs = sel.rsvpsFor(m.id).filter((r) => r.status !== 'Skipping');
-    if (filters.scope === 'crew' && !rs.some((r) => isAttending(r.status))) return false;
+    if (filters.scope === 'crew' && !rs.length) return false;
     if (filters.scope === 'mine' && !rs.some((r) => same(r.member, store.me))) return false;
     return true;
   });
@@ -97,6 +106,13 @@ export function render() {
     `<button class="chip ${filters.city === c ? 'on' : ''}" data-act="setCity" data-v="${esc(c)}" style="${c ? cityStyle(c) : ''}">${c ? `<b>${esc(cityMeta(c).code)}</b> ${esc(c)}` : 'All cities'}</button>`;
 
   const grid = filters.view === 'grid';
+  // Follow a team: only once the draw has put teams in the schedule.
+  const teamSelect = drawIsIn()
+    ? `<select class="select" data-change="setTeam" aria-label="Team">
+        <option value="">All teams</option>
+        ${[...TEAMS].sort((a, b) => a.name.localeCompare(b.name)).filter((t) => matches.some((m) => playsIn(m, t.code))).map((t) => `<option value="${t.code}" ${filters.team === t.code ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+      </select>`
+    : '';
   const viewBtn = (k, label) => `<button class="seg__btn ${filters.view === k ? 'on' : ''}" data-act="setView" data-v="${k}">${label}</button>`;
 
   return `<section class="page ${grid ? 'page--grid' : ''}">
@@ -108,11 +124,11 @@ export function render() {
       <div class="seg seg--view" role="group" aria-label="View">${viewBtn('grid', '▦ Grid')}${viewBtn('list', '☰ List')}</div>
     </header>
     <div class="filters ${grid ? 'filters--grid' : ''}">
-      <div class="seg">${seg('all', 'All')}${seg('crew', 'Crew going')}${seg('mine', 'Mine')}</div>
+      <div class="seg">${seg('all', 'All')}${seg('crew', 'Crew')}${seg('mine', 'Mine')}</div>
       ${
         grid
-          ? `<span class="filters__hint">${filters.scope === 'all' ? 'Solid = going · dashed = interested' : 'Other matches are faded'}</span>`
-          : `<select class="select" data-change="setStage" aria-label="Stage">
+          ? `${teamSelect}<span class="filters__hint">${filters.scope === 'all' ? 'Solid = going · dashed = interested' : 'Bright = going · half-faded = only interested'}</span>`
+          : `${teamSelect}<select class="select" data-change="setStage" aria-label="Stage">
         ${STAGE_GROUPS.map(([v, l]) => `<option value="${esc(v)}" ${filters.stage === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
       </select>
       <div class="chips scroll-x">${chip('')}${cities.map((c) => chip(c.name)).join('')}</div>`
@@ -120,7 +136,7 @@ export function render() {
     </div>
     ${
       grid
-        ? renderGrid(filters.scope)
+        ? renderGrid(filters.scope, filters.team)
         : list.length
           ? [...byDate]
               .map(
@@ -237,13 +253,18 @@ export const actions = {
     saveFilters();
     store.emit();
   },
+  setTeam(el) {
+    filters.team = el.value;
+    saveFilters();
+    store.emit();
+  },
   setStage(el) {
     filters.stage = el.value;
     saveFilters();
     store.emit();
   },
   clearFilters() {
-    Object.assign(filters, { scope: 'all', city: '', stage: '' }); // keeps the view
+    Object.assign(filters, { scope: 'all', city: '', stage: '', team: '' }); // keeps the view
     saveFilters();
     store.emit();
   },

@@ -1,0 +1,504 @@
+/**
+ * WWC 2027 Trip Crew — Google Apps Script API
+ * --------------------------------------------
+ * Paste this file into the spreadsheet's Apps Script editor
+ * (Extensions → Apps Script). See README.md for the full setup.
+ *
+ * The web app speaks one protocol: POST a JSON body
+ *   { action, code, member, ...payload }
+ * and it answers
+ *   { ok: true, data: <snapshot> }  or  { ok: false, error: "..." }
+ *
+ * Every successful call (reads and writes) returns the full snapshot of
+ * the group's data, so the app always ends up in sync with the sheet.
+ *
+ * Columns are found by their header text, not by position, so you can
+ * reorder or add columns in the sheet without breaking anything — just
+ * keep the header names below.
+ */
+
+// The group spreadsheet. Used when the script isn't attached to it directly
+// (a standalone Apps Script project); harmless when it is.
+const SPREADSHEET_ID = '1SCuVgO6lxlTJgM6S_GDlrnCGSgndm0e_Fuz7atu6nZ4';
+
+let ss__ = null;
+function ss_() {
+  if (!ss__) ss__ = SpreadsheetApp.getActive() || SpreadsheetApp.openById(SPREADSHEET_ID);
+  return ss__;
+}
+
+const TABS = {
+  members: 'Members',
+  matches: 'Match Schedule',
+  rsvps: 'RSVP Log',
+  cities: 'Cities & Hangouts',
+  trips: 'Travel & Lodging',
+  places: 'Places & Plans',
+};
+
+const RSVP_STATUSES = ['Going', 'Interested', 'Extra Ticket', 'Need Ticket', 'Skipping'];
+const LODGING_STATUSES = ['Booked', 'Open to Joint Airbnb', 'Need Lodging', 'Staying w/ Friends'];
+const LANDING_TIMES = ['Morning', 'Afternoon', 'Evening'];
+const PLACE_CATEGORIES = ['Food & Drink', 'Nightlife', 'Sightseeing', 'Beach & Outdoors', 'Watch Party', 'Other'];
+
+const MEMBER_HEADERS = ['Name', 'Color', 'Added'];
+const PLACE_HEADERS = ['ID', 'City', 'Title', 'Category', 'Date', 'Time', 'Link', 'Notes', 'Added By', 'Going', 'Created'];
+
+// ---------------------------------------------------------------------------
+// Entry points
+// ---------------------------------------------------------------------------
+
+/** Health check only — never returns group data. */
+function doGet() {
+  return json_({ ok: true, service: 'wwc-trip-crew' });
+}
+
+function doPost(e) {
+  let req;
+  try {
+    req = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return json_({ ok: false, error: 'Bad request' });
+  }
+
+  const expected = PropertiesService.getScriptProperties().getProperty('GROUP_CODE');
+  if (!expected) return json_({ ok: false, error: 'The group code has not been set up yet (GROUP_CODE script property).' });
+  if (norm_(req.code) !== norm_(expected)) return json_({ ok: false, error: 'bad_code' });
+
+  const action = ACTIONS[req.action];
+  if (!action) return json_({ ok: false, error: 'Unknown action: ' + req.action });
+
+  try {
+    const data = withLock_(function () {
+      if (req.action !== 'bootstrap') {
+        const actor = clean_(req.member, 60);
+        if (!actor) throw new Error('Pick your name first.');
+        action(req, actor);
+      }
+      return snapshot_();
+    });
+    return json_({ ok: true, data: data });
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Actions (writes). Each receives the request and the acting member's name.
+// ---------------------------------------------------------------------------
+
+const ACTIONS = {
+  bootstrap: function () {},
+
+  addMember: function (req, actor) {
+    const t = ensureTab_(TABS.members, MEMBER_HEADERS);
+    const rowIdx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
+    if (rowIdx >= 0) return;
+    const color = clean_(req.color, 20);
+    t.write(t.freeRow('Name', ['Name', 'Color']), { Name: actor, Color: color, Added: new Date() });
+  },
+
+  setRsvp: function (req, actor) {
+    const match = Number(req.match);
+    if (!match) throw new Error('Missing match number.');
+    const status = clean_(req.status, 20);
+    if (status && RSVP_STATUSES.indexOf(status) < 0) throw new Error('Unknown RSVP status: ' + status);
+
+    const t = table_(TABS.rsvps, 'Member Name');
+    const idx = t.findIndex(function (r) {
+      return same_(t.get(r, 'Member Name'), actor) && Number(t.get(r, 'Match #')) === match;
+    });
+    const writable = ['Member Name', 'Match #', 'RSVP Status', 'Ticket Qty', 'Notes / Contact'];
+
+    if (!status) { // remove RSVP
+      if (idx >= 0) t.clear(t.sheetRow(idx), writable);
+      return;
+    }
+    const row = idx >= 0 ? t.sheetRow(idx) : t.freeRow('Member Name', writable);
+    t.write(row, {
+      'Member Name': actor,
+      'Match #': match,
+      'RSVP Status': status,
+      'Ticket Qty': clampInt_(req.qty, 1, 20),
+      'Notes / Contact': clean_(req.notes, 300),
+    });
+    addMemberIfMissing_(actor);
+  },
+
+  saveTrip: function (req, actor) {
+    const trip = req.trip || {};
+    const city = clean_(trip.city, 40);
+    if (!city) throw new Error('Pick a city.');
+    const arrival = isoDate_(trip.arrival);
+    const departure = isoDate_(trip.departure);
+    if (arrival && departure && departure < arrival) throw new Error('Departure is before arrival.');
+    const landing = LANDING_TIMES.indexOf(trip.landing) >= 0 ? trip.landing : '';
+    const lodging = LODGING_STATUSES.indexOf(trip.lodging) >= 0 ? trip.lodging : '';
+
+    const t = table_(TABS.trips, 'Member Name');
+    t.ensureColumn('ID');
+    const id = validId_(trip.id);
+    const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
+    if (idx >= 0 && !same_(t.get(t.values[idx], 'Member Name'), actor)) throw new Error('You can only edit your own travel.');
+
+    const writable = ['Member Name', 'Host City', 'Arrival Date', 'Landing Time', 'Departure Date',
+      'Lodging Status', 'Hotel / Airbnb Name', 'Address / Neighborhood', 'Notes / Flight Info', 'ID'];
+    const row = idx >= 0 ? t.sheetRow(idx) : t.freeRow('Member Name', writable);
+    t.write(row, {
+      'Member Name': actor,
+      'Host City': city,
+      'Arrival Date': arrival,
+      'Landing Time': landing,
+      'Departure Date': departure,
+      'Lodging Status': lodging,
+      'Hotel / Airbnb Name': clean_(trip.lodgingName, 120),
+      'Address / Neighborhood': clean_(trip.address, 200),
+      'Notes / Flight Info': clean_(trip.notes, 400),
+      'ID': id,
+    });
+    addMemberIfMissing_(actor);
+  },
+
+  deleteTrip: function (req, actor) {
+    const t = table_(TABS.trips, 'Member Name');
+    t.ensureColumn('ID');
+    const id = String(req.id || '');
+    const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
+    if (idx < 0) return;
+    if (!same_(t.get(t.values[idx], 'Member Name'), actor)) throw new Error('You can only delete your own travel.');
+    t.clear(t.sheetRow(idx), ['Member Name', 'Host City', 'Arrival Date', 'Landing Time', 'Departure Date',
+      'Lodging Status', 'Hotel / Airbnb Name', 'Address / Neighborhood', 'Notes / Flight Info', 'ID']);
+  },
+
+  savePlace: function (req, actor) {
+    const p = req.place || {};
+    const title = clean_(p.title, 120);
+    const city = clean_(p.city, 40);
+    if (!title || !city) throw new Error('A plan needs a city and a title.');
+    const t = ensureTab_(TABS.places, PLACE_HEADERS);
+    const id = validId_(p.id);
+    const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
+
+    const fields = {
+      'ID': id,
+      'City': city,
+      'Title': title,
+      'Category': PLACE_CATEGORIES.indexOf(p.category) >= 0 ? p.category : 'Other',
+      'Date': isoDate_(p.date),
+      'Time': p.time && /^\d{1,2}:\d{2}$/.test(p.time) ? "'" + p.time : '',
+      'Link': /^https?:\/\//i.test(p.link || '') ? clean_(p.link, 400) : '',
+      'Notes': clean_(p.notes, 400),
+    };
+    if (idx >= 0) {
+      if (!same_(t.get(t.values[idx], 'Added By'), actor)) throw new Error('Only the person who added a plan can edit it.');
+      t.write(t.sheetRow(idx), fields);
+    } else {
+      fields['Added By'] = actor;
+      fields['Going'] = actor;
+      fields['Created'] = new Date();
+      t.write(t.freeRow('ID', ['ID', 'Title']), fields);
+    }
+  },
+
+  togglePlaceJoin: function (req, actor) {
+    const t = ensureTab_(TABS.places, PLACE_HEADERS);
+    const id = String(req.id || '');
+    const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
+    if (idx < 0) throw new Error('That plan no longer exists.');
+    let going = splitNames_(t.get(t.values[idx], 'Going')).filter(function (n) { return !same_(n, actor); });
+    if (req.join) going.push(actor);
+    t.write(t.sheetRow(idx), { 'Going': going.join(', ') });
+  },
+
+  deletePlace: function (req, actor) {
+    const t = ensureTab_(TABS.places, PLACE_HEADERS);
+    const id = String(req.id || '');
+    const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
+    if (idx < 0) return;
+    if (!same_(t.get(t.values[idx], 'Added By'), actor)) throw new Error('Only the person who added a plan can delete it.');
+    t.sh.deleteRow(t.sheetRow(idx));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Snapshot (read everything the app needs in one go)
+// ---------------------------------------------------------------------------
+
+function snapshot_() {
+  const tz = ss_().getSpreadsheetTimeZone();
+
+  const matches = rows_(TABS.matches, 'Match #', function (t, r) {
+    const id = Number(t.get(r, 'Match #'));
+    if (!id) return null;
+    return {
+      id: id,
+      date: fmtDate_(t.get(r, 'Date'), tz),
+      stage: String(t.get(r, 'Stage / Group')),
+      city: String(t.get(r, 'City')),
+      stadium: String(t.get(r, 'Stadium')),
+      matchup: String(t.get(r, 'Matchup')),
+    };
+  });
+
+  const cities = rows_(TABS.cities, 'Host City', function (t, r) {
+    const name = String(t.get(r, 'Host City')).trim();
+    if (!name) return null;
+    return {
+      name: name,
+      travelDates: String(t.get(r, 'Travel Dates')),
+      lodgingStatus: String(t.get(r, 'Lodging Status')),
+      accommodation: String(t.get(r, 'Accommodation Notes')),
+      neighborhoods: String(t.get(r, 'Best Neighborhoods to Stay')),
+      nightlife: String(t.get(r, 'Places to Party & Nightlife')),
+      mustVisit: String(t.get(r, 'Must-Visit Between Games')),
+    };
+  });
+
+  const rsvps = rows_(TABS.rsvps, 'Member Name', function (t, r) {
+    const member = String(t.get(r, 'Member Name')).trim();
+    const match = Number(t.get(r, 'Match #'));
+    const status = String(t.get(r, 'RSVP Status')).trim();
+    if (!member || !match || !status) return null;
+    return { member: member, match: match, status: status, qty: Number(t.get(r, 'Ticket Qty')) || 1, notes: String(t.get(r, 'Notes / Contact')) };
+  });
+
+  const trips = tripsWithIds_(tz);
+
+  const places = optionalTab_(TABS.places) ? rows_(TABS.places, 'ID', function (t, r) {
+    const id = String(t.get(r, 'ID')).trim();
+    const title = String(t.get(r, 'Title')).trim();
+    if (!id || !title) return null;
+    return {
+      id: id,
+      city: String(t.get(r, 'City')),
+      title: title,
+      category: String(t.get(r, 'Category')) || 'Other',
+      date: fmtDate_(t.get(r, 'Date'), tz),
+      time: fmtTime_(t.get(r, 'Time'), tz),
+      link: String(t.get(r, 'Link')),
+      notes: String(t.get(r, 'Notes')),
+      addedBy: String(t.get(r, 'Added By')),
+      going: splitNames_(t.get(r, 'Going')),
+    };
+  }) : [];
+
+  // Members = the Members tab, plus anyone who appears in the data but was added by hand.
+  const members = [];
+  const seen = {};
+  function addM(name, color) {
+    name = String(name || '').trim();
+    if (!name || seen[name.toLowerCase()]) return;
+    seen[name.toLowerCase()] = true;
+    members.push({ name: name, color: color || '' });
+  }
+  if (optionalTab_(TABS.members)) {
+    rows_(TABS.members, 'Name', function (t, r) { addM(t.get(r, 'Name'), String(t.get(r, 'Color'))); return null; });
+  }
+  rsvps.forEach(function (r) { addM(r.member); });
+  trips.forEach(function (r) { addM(r.member); });
+  places.forEach(function (p) { addM(p.addedBy); p.going.forEach(function (n) { addM(n); }); });
+
+  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, at: new Date().toISOString() };
+}
+
+/** Reads trips; rows typed in by hand get an ID so the app can edit them. */
+function tripsWithIds_(tz) {
+  const t = table_(TABS.trips, 'Member Name');
+  const idCol = t.ensureColumn('ID');
+  const out = [];
+  t.values.forEach(function (r, i) {
+    const member = String(t.get(r, 'Member Name')).trim();
+    const city = String(t.get(r, 'Host City')).trim();
+    if (!member || !city) return;
+    let id = String(r[idCol] || '').trim();
+    if (!id) {
+      id = newId_();
+      t.sh.getRange(t.sheetRow(i), idCol + 1).setValue(id);
+    }
+    out.push({
+      id: id,
+      member: member,
+      city: city,
+      arrival: fmtDate_(t.get(r, 'Arrival Date'), tz),
+      landing: String(t.get(r, 'Landing Time')),
+      departure: fmtDate_(t.get(r, 'Departure Date'), tz),
+      lodging: String(t.get(r, 'Lodging Status')),
+      lodgingName: String(t.get(r, 'Hotel / Airbnb Name')),
+      address: String(t.get(r, 'Address / Neighborhood')),
+      notes: String(t.get(r, 'Notes / Flight Info')),
+    });
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// One-time setup: run this once from the editor (Run ▶ setup).
+// ---------------------------------------------------------------------------
+
+function setup() {
+  ensureTab_(TABS.members, MEMBER_HEADERS);
+  const places = ensureTab_(TABS.places, PLACE_HEADERS);
+  places.sh.getRange(1, places.cols['Time'] + 1, places.sh.getMaxRows(), 1).setNumberFormat('@');
+  table_(TABS.trips, 'Member Name').ensureColumn('ID');
+
+  // Seed Members with everyone already in the sheet.
+  const snap = snapshot_();
+  snap.members.forEach(function (m) { addMemberIfMissing_(m.name); });
+
+  const code = PropertiesService.getScriptProperties().getProperty('GROUP_CODE');
+  Logger.log(code
+    ? 'Setup done. Group code is set.'
+    : 'Setup done. NEXT: Project Settings → Script properties → add GROUP_CODE.');
+}
+
+// ---------------------------------------------------------------------------
+// Sheet helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Loads a tab as a table. The header row is the first row (of the top 15)
+ * that contains "keyHeader", so tabs with a title block above the table work.
+ */
+function table_(name, keyHeader) {
+  const sh = ss_().getSheetByName(name);
+  if (!sh) throw new Error('Missing tab: ' + name);
+  const lastRow = sh.getLastRow();
+  const lastCol = Math.max(sh.getLastColumn(), 1);
+  const top = sh.getRange(1, 1, Math.max(Math.min(15, lastRow), 1), lastCol).getValues();
+  let hr = -1;
+  for (let r = 0; r < top.length && hr < 0; r++) {
+    if (top[r].some(function (v) { return String(v).trim() === keyHeader; })) hr = r;
+  }
+  if (hr < 0) throw new Error('Could not find the "' + keyHeader + '" header in ' + name);
+
+  const headerRow = hr + 1;
+  const cols = {};
+  top[hr].forEach(function (v, i) { const k = String(v).trim(); if (k && !(k in cols)) cols[k] = i; });
+  const n = Math.max(0, lastRow - headerRow);
+  const values = n ? sh.getRange(headerRow + 1, 1, n, lastCol).getValues() : [];
+
+  const t = {
+    sh: sh, headerRow: headerRow, cols: cols, values: values, lastCol: lastCol,
+    get: function (row, h) { const c = cols[h]; return c == null || row == null ? '' : (row[c] == null ? '' : row[c]); },
+    sheetRow: function (i) { return headerRow + 1 + i; },
+    findIndex: function (pred) { for (let i = 0; i < values.length; i++) if (pred(values[i])) return i; return -1; },
+    /** First row where all "mustBeEmpty" columns are blank, else a new row at the end. */
+    freeRow: function (keyHdr, mustBeEmpty) {
+      for (let i = 0; i < values.length; i++) {
+        const empty = mustBeEmpty.every(function (h) { return cols[h] == null || String(values[i][cols[h]]).trim() === ''; });
+        if (empty) { values[i][cols[keyHdr]] = '__reserved__'; return t.sheetRow(i); }
+      }
+      values.push(new Array(t.lastCol).fill(''));
+      values[values.length - 1][cols[keyHdr]] = '__reserved__';
+      return t.sheetRow(values.length - 1);
+    },
+    write: function (sheetRow, obj) {
+      Object.keys(obj).forEach(function (h) {
+        if (cols[h] == null) throw new Error('Missing column "' + h + '" in ' + name);
+        sh.getRange(sheetRow, cols[h] + 1).setValue(obj[h]);
+      });
+    },
+    clear: function (sheetRow, headers) {
+      headers.forEach(function (h) { if (cols[h] != null) sh.getRange(sheetRow, cols[h] + 1).clearContent(); });
+    },
+    /** Adds a header cell to the right of the table if it is missing. Returns its 0-based column. */
+    ensureColumn: function (h) {
+      if (cols[h] != null) return cols[h];
+      const used = Object.keys(cols).map(function (k) { return cols[k]; });
+      const c = Math.max.apply(null, used.concat([-1])) + 1;
+      sh.getRange(headerRow, c + 1).setValue(h).setFontWeight('bold');
+      cols[h] = c;
+      if (c + 1 > t.lastCol) { values.forEach(function (r) { while (r.length < c + 1) r.push(''); }); t.lastCol = c + 1; }
+      return c;
+    },
+  };
+  return t;
+}
+
+function rows_(name, keyHeader, mapFn) {
+  const t = table_(name, keyHeader);
+  const out = [];
+  t.values.forEach(function (r) { const v = mapFn(t, r); if (v) out.push(v); });
+  return out;
+}
+
+function optionalTab_(name) {
+  return !!ss_().getSheetByName(name);
+}
+
+/** Creates a tab with headers if it does not exist, then returns it as a table. */
+function ensureTab_(name, headers) {
+  const ss = ss_();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  const t = table_(name, headers[0]);
+  headers.forEach(function (h) { t.ensureColumn(h); });
+  return t;
+}
+
+function addMemberIfMissing_(name) {
+  const t = ensureTab_(TABS.members, MEMBER_HEADERS);
+  if (t.findIndex(function (r) { return same_(t.get(r, 'Name'), name); }) >= 0) return;
+  t.write(t.freeRow('Name', ['Name', 'Color']), { Name: name, Color: '', Added: new Date() });
+}
+
+// ---------------------------------------------------------------------------
+// Small utilities
+// ---------------------------------------------------------------------------
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function norm_(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
+function same_(a, b) { return norm_(a) !== '' && norm_(a) === norm_(b); }
+
+/** Trims, caps length and stops text from being read as a formula. */
+function clean_(s, max) {
+  s = String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max || 200);
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+function clampInt_(v, lo, hi) {
+  const n = Math.round(Number(v));
+  return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo;
+}
+
+function isoDate_(s) {
+  s = String(s || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+
+function fmtDate_(v, tz) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  return isoDate_(v);
+}
+
+function fmtTime_(v, tz) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, 'HH:mm');
+  const s = String(v || '').trim();
+  return /^\d{1,2}:\d{2}$/.test(s) ? s : '';
+}
+
+function splitNames_(s) {
+  return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+}
+
+function validId_(id) {
+  id = String(id || '');
+  return /^[a-z0-9-]{6,40}$/i.test(id) ? id : newId_();
+}
+
+function newId_() {
+  return 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}

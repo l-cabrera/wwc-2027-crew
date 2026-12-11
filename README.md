@@ -1,0 +1,102 @@
+# Brasil 2027 · Crew Trip Planner
+
+A lightweight, phone-first web app for our crew's trip to the 2027 Women's World Cup in Brazil.
+The Google Sheet stays the backend. The app is a nicer way to read and write it.
+
+- **Matches**: all 64 games, filter by city, stage, "crew going" or "mine". Tap a game to RSVP
+  (Going / Interested / Need a ticket / Have extra ticket) and see who's going.
+- **My trip**: your city stays in date order, with your matches and plans inside each one,
+  who else is in town those days, and a nudge when you RSVP'd to a match but haven't logged travel there.
+- **Cities**: per city, a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
+  overlapping nights), joinable places and plans, the matches there, and the crew guide from the sheet.
+
+No build step, no framework, no server: plain HTML, CSS and JavaScript modules.
+
+## Try it locally (demo mode)
+
+With `API_URL` empty in `js/config.js`, the app runs on sample data saved in your browser only.
+
+```powershell
+python -m http.server 5173
+```
+
+Open http://localhost:5173 and use the code **brasil27**.
+
+## Go live with the Google Sheet (about 10 minutes)
+
+### 1. Add the script to the spreadsheet
+1. Open the spreadsheet, then **Extensions → Apps Script**.
+2. Delete what's in `Code.gs`, paste in all of [`apps-script/Code.gs`](apps-script/Code.gs), and save.
+3. **Project Settings** (gear icon) → **Script properties** → **Add script property**:
+   `GROUP_CODE` = the code your crew will type (e.g. `vamos2027`). It isn't case-sensitive.
+4. Back in the editor, choose the `setup` function in the toolbar and click **Run**. Approve the permissions.
+   This creates the **Members** and **Places & Plans** tabs, adds an **ID** column to *Travel & Lodging*,
+   and adds everyone already in the sheet to Members.
+
+### 2. Deploy it as a web app
+1. **Deploy → New deployment** → type **Web app**.
+2. *Execute as*: **Me**. *Who has access*: **Anyone**.
+   ("Anyone" only means the URL can be called. Every request still needs the group code,
+   and the URL returns no data without it.)
+3. Copy the **Web app URL** (ends in `/exec`) into `API_URL` in [`js/config.js`](js/config.js).
+   You can also set `CREW_NAME` there.
+
+### 3. Lock down the sheet
+**Share → General access → Restricted.** Keep only the organizers as editors.
+Everyone else goes through the app and the group code.
+
+### 4. Updating the script later
+After editing `Code.gs`: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
+The URL stays the same.
+
+## How the sheet is used
+
+The script finds columns **by header name**, so you can reorder or add columns and restyle tabs freely.
+Just don't rename these headers:
+
+| Tab | Used for | Key headers |
+|---|---|---|
+| Match Schedule | read only | Match #, Date, Stage / Group, City, Stadium, Matchup |
+| RSVP Log | one row per person per match | Member Name, Match #, RSVP Status, Ticket Qty, Notes / Contact |
+| Travel & Lodging | one row per person per city stay | Member Name, Host City, Arrival Date, Landing Time, Departure Date, Lodging Status, Hotel / Airbnb Name, Address / Neighborhood, Notes / Flight Info, ID |
+| Cities & Hangouts | read only (the crew guide) | Host City, Travel Dates, Lodging Status, Accommodation Notes, Best Neighborhoods to Stay, Places to Party & Nightlife, Must-Visit Between Games |
+| Members | the name picker | Name, Color, Added |
+| Places & Plans | joinable plans | ID, City, Title, Category, Date, Time, Link, Notes, Added By, Going, Created |
+
+*Group Intake* and *Trip Hub* aren't used by the app. They can stay or go.
+
+Organizers can still edit the sheet by hand: rows typed directly into the sheet show up in the app
+(travel rows get an ID the first time the app reads them). The Matchup column is the one to update after the draw.
+
+**Rules the script enforces:** you can only edit or delete your own travel and RSVPs, and only the person
+who added a plan can edit or delete it. Anyone can join a plan. Text that looks like a formula
+(starting with `=`, `+`, `-`, `@`) is stored as plain text.
+
+## Project layout
+
+```
+index.html            app shell (header, tab bar)
+css/styles.css        all styling
+js/config.js          API_URL, crew name, refresh interval  ← the only file to edit
+js/api.js             data layer: live (Apps Script) or demo backend
+js/mutations.js       write rules, shared by demo mode and instant UI updates
+js/store.js           session, cached snapshot, optimistic writes, selectors
+js/ui.js              avatars, bottom sheets, toasts, chevron cards
+js/views/*.js         join, matches, trip, cities, city, forms
+js/data/seed.js       copy of the sheet's matches & city guide (demo mode only)
+js/data/demo-extras.js  made-up sample people and plans (demo mode only)
+apps-script/Code.gs   the backend: paste into the spreadsheet's Apps Script
+```
+
+## Hosting on GitHub Pages (when you're ready)
+
+Push this folder to a GitHub repo, then **Settings → Pages → Deploy from a branch → main / (root)**.
+The app will be at `https://<you>.github.io/<repo>/`. The repo can be public: it contains no group data
+and no code, since both live in the sheet and the script.
+
+## If the crew grows
+
+Every call returns the whole snapshot, which is fine for dozens of people and hundreds of rows.
+If it ever gets slow, or you want real logins, write a new backend in `js/api.js`
+(e.g. Supabase or Firebase) with the same `call(action, payload) → snapshot` shape.
+The screens don't need to change.

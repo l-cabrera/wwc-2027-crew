@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d1ae6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Brasil 2027 · Crew Trip Planner</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%231d1ae6'/><path d='M50 8 92 50 50 92 8 50z' fill='%2300ddd3'/><circle cx='50' cy='50' r='16' fill='%23ffd21f'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-screen="join">
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#/matches" aria-label="Home">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__text">Brasil 27</span>
+        <span class="brand__crew" data-crew-name></span>
+      </a>
+      <nav class="topnav" aria-label="Main">
+        <a href="#/matches" data-tab="matches">Matches</a>
+        <a href="#/trip" data-tab="trip">My trip</a>
+        <a href="#/cities" data-tab="cities">Cities</a>
+      </nav>
+      <span id="demo-flag" class="demo-flag" hidden>Demo</span>
+      <span id="sync" class="sync" title="Syncing with the sheet" aria-hidden="true"></span>
+      <button id="me-btn" class="me-btn" data-act="openMenu" aria-label="Account menu"></button>
+    </div>
+    <div class="topbar__stripe" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </header>
+
+  <main id="view" class="view"></main>
+
+  <nav class="tabbar" aria-label="Main">
+    <a href="#/matches" data-tab="matches">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/></svg>
+      <span>Matches</span>
+    </a>
+    <a href="#/trip" data-tab="trip">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l18-7-6 13-3-6z"/></svg>
+      <span>My trip</span>
+    </a>
+    <a href="#/cities" data-tab="cities">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l5-3v14M9 20V4l6 3v13M15 20v-9l5 2v7M2 20h20"/></svg>
+      <span>Cities</span>
+    </a>
+  </nav>
+
+  <div id="sheet-root" hidden></div>
+  <div id="toast-root" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

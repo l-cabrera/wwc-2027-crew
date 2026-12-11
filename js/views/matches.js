@@ -1,0 +1,235 @@
+// Match schedule with crew RSVPs, plus the match detail / RSVP sheet.
+
+import { store, sel } from '../store.js';
+import { esc, same, fmtDay, fmtWeekday, cityMeta, cityStyle, STATUSES, statusInfo, isAttending, COLORS, slug } from '../util.js';
+import { avatar, avatarStack, statusPill, openSheet, closeSheet, run, emptyState } from '../ui.js';
+
+const FKEY = 'wwc-match-filters';
+const filters = Object.assign({ scope: 'all', city: '', stage: '' }, JSON.parse(sessionStorage.getItem(FKEY) || '{}'));
+const saveFilters = () => sessionStorage.setItem(FKEY, JSON.stringify(filters));
+
+const STAGE_GROUPS = [
+  ['', 'All stages'],
+  ['group', 'Group stage'],
+  ...'ABCDEFGH'.split('').map((g) => [`Group ${g}`, `Group ${g}`]),
+  ['knockout', 'Knockouts'],
+  ['Round of 16', 'Round of 16'],
+  ['Quarter-Final', 'Quarter-finals'],
+  ['Semi-Final', 'Semi-finals'],
+  ['Bronze Final', 'Third place'],
+  ['Final', 'Final'],
+];
+
+/** "Championship Match (W61 vs W62)" → { label: 'Championship Match', a: 'W61', b: 'W62' } */
+export function matchup(s) {
+  let label = '';
+  let inner = String(s);
+  const m = inner.match(/^(.*?)\s*\((.*)\)\s*$/);
+  if (m) [, label, inner] = m;
+  const [a, b] = inner.split(/\s+vs?\.?\s+/i);
+  return { label, a: a || inner, b: b || '' };
+}
+
+export const teamsHtml = (s) => {
+  const t = matchup(s);
+  return `${t.label ? `<span class="teams__label">${esc(t.label)}</span>` : ''}<span class="teams">${esc(t.a)}${t.b ? ` <i>vs</i> ${esc(t.b)}` : ''}</span>`;
+};
+
+function crewSummary(rsvps) {
+  const n = (k) => rsvps.filter((r) => r.status === k).length;
+  const bits = [];
+  const going = n('Going') + n('Extra Ticket');
+  if (going) bits.push(`<b>${going}</b> going`);
+  if (n('Interested')) bits.push(`${n('Interested')} maybe`);
+  const tix = [];
+  if (n('Extra Ticket')) tix.push(`${rsvps.filter((r) => r.status === 'Extra Ticket').reduce((s, r) => s + r.qty, 0)} spare`);
+  if (n('Need Ticket')) tix.push(`${rsvps.filter((r) => r.status === 'Need Ticket').reduce((s, r) => s + r.qty, 0)} wanted`);
+  return { text: bits.join(' · '), tix: tix.join(' · ') };
+}
+
+export function matchCard(m, { compact = false } = {}) {
+  const rsvps = sel.rsvpsFor(m.id).filter((r) => r.status !== 'Skipping');
+  const mine = rsvps.find((r) => same(r.member, store.me));
+  const names = rsvps.filter((r) => isAttending(r.status)).map((r) => r.member);
+  const maybes = rsvps.filter((r) => !isAttending(r.status)).map((r) => r.member);
+  const sum = crewSummary(rsvps);
+  return `<button class="match ${compact ? 'match--compact' : ''} ${mine ? 'match--mine' : ''}" data-act="openMatch" data-id="${m.id}" style="${cityStyle(m.city)}">
+    <span class="match__top">
+      <span class="match__code">${esc(cityMeta(m.city).code)}</span>
+      <span class="match__meta">#${m.id} · ${esc(m.stage)}${compact ? ` · ${fmtWeekday(m.date)} ${fmtDay(m.date)}` : ''}</span>
+      ${mine ? statusPill(mine.status) : '<span class="match__add">+ RSVP</span>'}
+    </span>
+    <span class="match__teams">${teamsHtml(m.matchup)}</span>
+    ${compact ? '' : `<span class="match__where">${esc(m.stadium)} · ${esc(m.city)}</span>`}
+    <span class="match__crew">
+      ${avatarStack([...names, ...maybes], 6)}
+      <span class="match__count">${sum.text || '<span class="muted">No one yet</span>'}</span>
+      ${sum.tix ? `<span class="match__tix">🎟 ${sum.tix}</span>` : ''}
+    </span>
+  </button>`;
+}
+
+function stageMatches(m) {
+  const f = filters.stage;
+  if (!f) return true;
+  if (f === 'group') return m.stage.startsWith('Group');
+  if (f === 'knockout') return !m.stage.startsWith('Group');
+  return m.stage === f;
+}
+
+export function render() {
+  const { matches, cities } = store.data;
+  const list = matches.filter((m) => {
+    if (filters.city && m.city !== filters.city) return false;
+    if (!stageMatches(m)) return false;
+    const rs = sel.rsvpsFor(m.id).filter((r) => r.status !== 'Skipping');
+    if (filters.scope === 'crew' && !rs.length) return false;
+    if (filters.scope === 'mine' && !rs.some((r) => same(r.member, store.me))) return false;
+    return true;
+  });
+
+  const byDate = new Map();
+  list.forEach((m) => byDate.set(m.date, [...(byDate.get(m.date) || []), m]));
+
+  const seg = (k, label) => `<button class="seg__btn ${filters.scope === k ? 'on' : ''}" data-act="setScope" data-v="${k}">${label}</button>`;
+  const chip = (c) =>
+    `<button class="chip ${filters.city === c ? 'on' : ''}" data-act="setCity" data-v="${esc(c)}" style="${c ? cityStyle(c) : ''}">${c ? `<b>${esc(cityMeta(c).code)}</b> ${esc(c)}` : 'All cities'}</button>`;
+
+  return `<section class="page">
+    <header class="page-head">
+      <h1>Matches</h1>
+      <p>${matches.length} matches · ${cities.length} cities · tap a match to RSVP</p>
+    </header>
+    <div class="filters">
+      <div class="seg">${seg('all', 'All')}${seg('crew', 'Crew going')}${seg('mine', 'Mine')}</div>
+      <select class="select" data-change="setStage" aria-label="Stage">
+        ${STAGE_GROUPS.map(([v, l]) => `<option value="${esc(v)}" ${filters.stage === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+      </select>
+      <div class="chips scroll-x">${chip('')}${cities.map((c) => chip(c.name)).join('')}</div>
+    </div>
+    ${
+      list.length
+        ? [...byDate]
+            .map(
+              ([date, ms]) => `<div class="day-group">
+            <h3 class="day"><span class="day__wd">${fmtWeekday(date)}</span>${fmtDay(date)}</h3>
+            <div class="match-grid">${ms.map((m) => matchCard(m)).join('')}</div>
+          </div>`,
+            )
+            .join('')
+        : emptyState(
+            filters.scope === 'mine' ? "You haven't RSVP'd to anything yet" : 'No matches here',
+            filters.scope === 'mine' ? 'Switch to “All” and tap a match to say you’re going.' : 'Try clearing a filter.',
+            `<button class="btn" data-act="clearFilters">Clear filters</button>`,
+          )
+    }
+  </section>`;
+}
+
+// ---------------------------------------------------------------------------
+// Match sheet: RSVP form + who's going
+// ---------------------------------------------------------------------------
+
+const QTY_LABEL = { Going: 'People in your party', Interested: 'People in your party', 'Need Ticket': 'Tickets you need', 'Extra Ticket': 'Spare tickets you have' };
+
+export function openMatch(id) {
+  const m = sel.match(id);
+  if (!m) return;
+  const mine = sel.myRsvp(id);
+  const rsvps = sel.rsvpsFor(id).filter((r) => r.status !== 'Skipping');
+  const current = mine?.status && mine.status !== 'Skipping' ? mine.status : '';
+  const others = sel.inTown(m.city, m.date, m.date, store.me).filter((p) => !rsvps.some((r) => same(r.member, p.name)));
+
+  const groups = STATUSES.map((s) => {
+    const rs = rsvps.filter((r) => r.status === s.key);
+    if (!rs.length) return '';
+    return `<div class="crew-group">
+      <h4>${statusPill(s.key)} <span>${rs.length}</span></h4>
+      <ul class="crew-list">${rs
+        .map(
+          (r) => `<li>${avatar(r.member)}<span class="crew-list__name">${esc(r.member)}${same(r.member, store.me) ? ' <em>(you)</em>' : ''}</span>
+          ${r.qty > 1 ? `<span class="crew-list__qty">×${r.qty}</span>` : ''}
+          ${r.notes ? `<span class="crew-list__note">${esc(r.notes)}</span>` : ''}</li>`,
+        )
+        .join('')}</ul>
+    </div>`;
+  }).join('');
+
+  openSheet(
+    `<div class="sheet-hero" style="${cityStyle(m.city)}">
+      <p class="sheet-hero__meta"><b>${esc(cityMeta(m.city).code)}</b> #${m.id} · ${esc(m.stage)} · ${fmtWeekday(m.date)} ${fmtDay(m.date)}</p>
+      <h2 class="sheet-hero__teams">${teamsHtml(m.matchup)}</h2>
+      <p class="sheet-hero__where">${esc(m.stadium)} · <a href="#/city/${slug(m.city)}" data-close-sheet>${esc(m.city)} →</a></p>
+    </div>
+    <form class="rsvp-form" data-form="rsvp">
+      <h3 class="sheet-h">Your plan</h3>
+      <div class="status-pick">
+        ${STATUSES.map(
+          (s) => `<label class="status-opt" style="--pill:${COLORS[s.color]}">
+            <input type="radio" name="status" value="${s.key}" ${current === s.key ? 'checked' : ''} required>
+            <span>${esc(s.label)}</span></label>`,
+        ).join('')}
+      </div>
+      <div class="form-row">
+        <label class="field field--qty"><span data-qty-label>${QTY_LABEL[current || 'Going']}</span>
+          <input type="number" name="qty" min="1" max="20" value="${mine?.qty || 1}" inputmode="numeric">
+        </label>
+        <label class="field field--grow"><span>Note for the crew</span>
+          <input name="notes" maxlength="300" value="${esc(mine?.notes || '')}" placeholder="Section, price, “text me”…">
+        </label>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn--primary" type="submit">${current ? 'Update' : 'Save'}</button>
+        ${current ? `<button class="btn btn--ghost" type="button" data-remove>Remove my RSVP</button>` : ''}
+      </div>
+    </form>
+    <h3 class="sheet-h">The crew</h3>
+    ${groups || '<p class="muted">Nobody has RSVP’d yet. Be the first!</p>'}
+    ${others.length ? `<p class="also">Also in ${esc(m.city)} that day: ${others.map((p) => `${avatar(p.name, { size: 'sm' })} ${esc(p.name)}`).join(', ')}</p>` : ''}`,
+    {
+      onMount(sheet) {
+        const form = sheet.querySelector('form');
+        form.addEventListener('change', () => {
+          const s = form.status.value;
+          if (s) sheet.querySelector('[data-qty-label]').textContent = QTY_LABEL[s];
+        });
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const ok = await run(
+            () => store.act('setRsvp', { match: m.id, status: form.status.value, qty: Number(form.qty.value) || 1, notes: form.notes.value.trim() }),
+            'Saved to the sheet ✓',
+          );
+          if (ok) closeSheet();
+        });
+        sheet.querySelector('[data-remove]')?.addEventListener('click', async () => {
+          const ok = await run(() => store.act('setRsvp', { match: m.id, status: '' }), 'RSVP removed');
+          if (ok) closeSheet();
+        });
+      },
+    },
+  );
+}
+
+export const actions = {
+  openMatch: (el) => openMatch(el.dataset.id),
+  setScope(el) {
+    filters.scope = el.dataset.v;
+    saveFilters();
+    store.emit();
+  },
+  setCity(el) {
+    filters.city = filters.city === el.dataset.v ? '' : el.dataset.v;
+    saveFilters();
+    store.emit();
+  },
+  setStage(el) {
+    filters.stage = el.value;
+    saveFilters();
+    store.emit();
+  },
+  clearFilters() {
+    Object.assign(filters, { scope: 'all', city: '', stage: '' });
+    saveFilters();
+    store.emit();
+  },
+};

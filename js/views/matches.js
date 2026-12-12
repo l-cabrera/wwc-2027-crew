@@ -1,7 +1,7 @@
 // Match schedule with crew RSVPs, plus the match detail / RSVP sheet.
 
 import { store, sel } from '../store.js';
-import { esc, same, fmtDay, fmtWeekday, cityMeta, cityStyle, STATUSES, statusInfo, isAttending, COLORS, slug } from '../util.js';
+import { esc, same, fmtDay, fmtWeekday, fmtTime, cityMeta, cityStyle, STATUSES, statusInfo, isAttending, COLORS, slug } from '../util.js';
 import { avatar, avatarStack, statusPill, openSheet, run, emptyState } from '../ui.js';
 import { renderGrid } from './schedule.js';
 import { sideHtml, teamCodes, drawIsIn } from '../teams.js';
@@ -65,7 +65,7 @@ export function matchCard(m, { compact = false } = {}) {
   return `<button class="match ${compact ? 'match--compact' : ''} ${mine ? 'match--mine' : ''}" data-act="openMatch" data-id="${m.id}" style="${cityStyle(m.city)}">
     <span class="match__top">
       <span class="match__code">${esc(cityMeta(m.city).code)}</span>
-      <span class="match__meta">#${m.id} · ${esc(m.stage)}${compact ? ` · ${fmtWeekday(m.date)} ${fmtDay(m.date)}` : ''}</span>
+      <span class="match__meta">#${m.id} · ${esc(m.stage)}${compact ? ` · ${fmtWeekday(m.date)} ${fmtDay(m.date)}` : ''}${m.time ? ` · ${fmtTime(m.time)}` : ''}</span>
       ${mine ? statusPill(mine.status) : '<span class="match__add">+ RSVP</span>'}
     </span>
     <span class="match__teams">${teamsHtml(m.matchup)}</span>
@@ -186,7 +186,7 @@ export function openMatch(id) {
 
   openSheet(
     `<div class="sheet-hero" style="${cityStyle(m.city)}">
-      <p class="sheet-hero__meta"><b>${esc(cityMeta(m.city).code)}</b> #${m.id} · ${esc(m.stage)} · ${fmtWeekday(m.date)} ${fmtDay(m.date)}</p>
+      <p class="sheet-hero__meta"><b>${esc(cityMeta(m.city).code)}</b> #${m.id} · ${esc(m.stage)} · ${fmtWeekday(m.date)} ${fmtDay(m.date)}${m.time ? ` · ${fmtTime(m.time)} local` : ''}</p>
       <h2 class="sheet-hero__teams">${teamsHtml(m.matchup)}</h2>
       <p class="sheet-hero__where">${esc(m.stadium)} · <a href="#/city/${slug(m.city)}" data-close-sheet>${esc(m.city)} →</a></p>
     </div>

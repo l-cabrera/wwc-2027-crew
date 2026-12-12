@@ -2,7 +2,7 @@
 // travel and plans, so friends can line their trips up.
 
 import { store, sel } from '../store.js';
-import { esc, same, slug, fmtDay, fmtWeekday, fmtRange, isAttending, placeIcon } from '../util.js';
+import { esc, same, slug, fmtDay, fmtWeekday, fmtTime, fmtRange, isAttending, placeIcon } from '../util.js';
 import { avatar, statusPill, emptyState, sectionTitle } from '../ui.js';
 import { teamsHtml } from './matches.js';
 
@@ -70,7 +70,7 @@ function matchRow({ m, r }, withMe) {
   const mine = withMe && sel.myRsvp(m.id);
   return `<li><button class="it-row" data-act="openMatch" data-id="${m.id}">
     <span class="it-row__date"><b>${fmtDay(m.date)}</b>${fmtWeekday(m.date)}</span>
-    <span class="it-row__main">⚽ ${teamsHtml(m.matchup)}<span class="it-row__sub">#${m.id} · ${esc(m.city)}${r.qty > 1 ? ` · party of ${r.qty}` : ''}${r.notes ? ` · “${esc(r.notes)}”` : ''}${mine && mine.status !== 'Skipping' ? ' · <b>you too</b>' : ''}</span></span>
+    <span class="it-row__main">⚽ ${teamsHtml(m.matchup)}<span class="it-row__sub">#${m.id} · ${m.time ? fmtTime(m.time) + ' · ' : ''}${esc(m.city)}${r.qty > 1 ? ` · party of ${r.qty}` : ''}${r.notes ? ` · “${esc(r.notes)}”` : ''}${mine && mine.status !== 'Skipping' ? ' · <b>you too</b>' : ''}</span></span>
     ${statusPill(r.status)}
   </button></li>`;
 }

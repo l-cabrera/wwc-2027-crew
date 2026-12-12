@@ -2,7 +2,7 @@
 // who else is in town, and nudges for matches with no travel logged.
 
 import { store, sel } from '../store.js';
-import { esc, same, slug, fmtDay, fmtWeekday, fmtRange, daysBetween, inRange, cityMeta, cityStyle, placeIcon } from '../util.js';
+import { esc, same, slug, fmtDay, fmtWeekday, fmtTime, fmtRange, daysBetween, inRange, cityMeta, cityStyle, placeIcon } from '../util.js';
 import { avatar, statusPill, emptyState, sectionTitle } from '../ui.js';
 import { teamsHtml, openMatch } from './matches.js';
 import { openTripForm, addDays } from './forms.js';
@@ -14,7 +14,7 @@ const nights = (a, b) => (a && b ? Math.max(0, daysBetween(a, b)) : 0);
 function matchRow(m, r) {
   return `<li><button class="it-row" data-act="openMatchFromTrip" data-id="${m.id}">
     <span class="it-row__date"><b>${fmtDay(m.date)}</b>${fmtWeekday(m.date)}</span>
-    <span class="it-row__main">⚽ ${teamsHtml(m.matchup)}<span class="it-row__sub">#${m.id} · ${esc(m.stage)} · ${esc(m.stadium)}</span></span>
+    <span class="it-row__main">⚽ ${teamsHtml(m.matchup)}<span class="it-row__sub">#${m.id} · ${m.time ? fmtTime(m.time) + ' · ' : ''}${esc(m.stage)} · ${esc(m.stadium)}</span></span>
     ${statusPill(r.status)}
   </button></li>`;
 }

@@ -61,7 +61,10 @@ The URL stays the same.
 Teams, flags and the play-offs live in [`js/data/teams.js`](js/data/teams.js). Fill in `DRAW`
 (`A2: 'JPN'`, …) and set each play-off's `winner` when known. Every "A2"-style placeholder in the
 sheet's Matchup column then shows as the real team with its flag, and a team filter appears on Matches.
-The sheet itself doesn't have to change. Flags load from flagcdn.com.
+The sheet itself doesn't have to change.
+
+Which teams meet in each match, and the kick-off times, come from FIFA's official schedule in
+[`js/data/fixtures.js`](js/data/fixtures.js), by match number. It wins over the sheet's Matchup column. Flags load from flagcdn.com.
 
 ## How the sheet is used
 
@@ -81,7 +84,8 @@ Just don't rename these headers:
 *Group Intake* and *Trip Hub* aren't used by the app. They can stay or go.
 
 Organizers can still edit the sheet by hand: rows typed directly into the sheet show up in the app
-(travel rows get an ID the first time the app reads them). The Matchup column is the one to update after the draw.
+(travel rows get an ID the first time the app reads them). For matches 1-48 the app ignores the Matchup column
+and uses `js/data/fixtures.js`; the knockout matchups still come from the sheet.
 
 **PINs.** Seeing everything needs only the group code. Changing anything needs your own 4-digit PIN,
 picked when you join (people already in the sheet pick one the first time they sign in).

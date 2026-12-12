@@ -3,6 +3,7 @@
 import { api, STORAGE_PREFIX } from './api.js';
 import { syncPhotos, rememberPhoto } from './photos.js';
 import { mutations } from './mutations.js';
+import { withFixtures } from './data/fixtures.js';
 import { newId, same, isAttending, rangesOverlap, inRange } from './util.js';
 
 const SESSION_KEY = STORAGE_PREFIX + 'session-v1';
@@ -57,10 +58,12 @@ export const store = {
   /** Restore the cached snapshot so the app opens instantly, then refresh. */
   init() {
     if (this.session.code) this.data = read(CACHE_KEY);
+    if (this.data) this.data = withFixtures(this.data);
     if (this.data) syncPhotos(this.data.members, this.session.code).then((changed) => changed && this.emit());
   },
 
   setData(data) {
+    data = withFixtures(data);
     this.data = data;
     write(CACHE_KEY, data);
     this.emit();

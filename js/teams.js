@@ -37,6 +37,12 @@ export function sideHtml(text) {
   return esc(text);
 }
 
+/** Plain text, e.g. for tooltips. */
+export function sideText(text) {
+  const r = resolveSide(text);
+  return r?.team ? r.team.name : r?.path ? r.path.teams.map((t) => t.name).join('/') : String(text || '');
+}
+
 /** Short version for the grid tiles: flag + 3-letter code. */
 export function sideShort(text) {
   const r = resolveSide(text);

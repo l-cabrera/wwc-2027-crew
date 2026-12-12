@@ -69,6 +69,11 @@ export const fmtDay = (iso) => {
   const d = parseDate(iso);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 };
+/** '16:00' → '4:00 PM' (Brazil local time) */
+export const fmtTime = (t) => {
+  const [h, m] = String(t || '').split(':');
+  return m ? `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}` : '';
+};
 export const fmtWeekday = (iso) => (iso ? DAYS[parseDate(iso).getDay()] : '');
 export const fmtRange = (a, b) => (a && b ? `${fmtDay(a)} – ${fmtDay(b)}` : fmtDay(a || b) || 'Dates TBD');
 export const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 86_400_000);

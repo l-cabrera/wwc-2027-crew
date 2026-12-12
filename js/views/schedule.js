@@ -3,9 +3,9 @@
 // Laid out like the official match schedule poster.
 
 import { store, sel } from '../store.js';
-import { esc, same, slug, parseDate, cityMeta, cityStyle, isAttending, TOURNAMENT, COLORS, memberColor, initials, isDarkColor } from '../util.js';
+import { esc, same, slug, parseDate, cityMeta, cityStyle, isAttending, fmtTime, TOURNAMENT, COLORS, memberColor, initials, isDarkColor } from '../util.js';
 import { matchup, playsIn } from './matches.js';
-import { resolveSide, sideShort, sideHtml } from '../teams.js';
+import { resolveSide, sideShort, sideHtml, sideText } from '../teams.js';
 
 export const GROUP_COLORS = {
   A: '#fde58a',
@@ -81,7 +81,9 @@ function tile(m, scope, team) {
   const people = [...going, ...maybe];
   const shown = people.slice(0, 3).map(dot).join('');
   const more = people.length > 3 ? `<span class="dot dot--more">+${people.length - 3}</span>` : '';
-  const title = `#${m.id} ${m.matchup} — ${m.city}${going.length ? ` · ${going.length} going` : ''}${maybe.length ? ` · ${maybe.length} maybe` : ''}`;
+  const t = matchup(m.matchup);
+  const teams = [t.a, t.b].filter(Boolean).map(sideText).join(' v ');
+  const title = `#${m.id} ${teams} — ${m.city}${m.time ? `, ${fmtTime(m.time)}` : ''}${going.length ? ` · ${going.length} going` : ''}${maybe.length ? ` · ${maybe.length} maybe` : ''}`;
   return `<button class="tile ${mine ? 'tile--mine' : ''} ${off ? 'tile--dim' : level !== 'full' ? 'tile--' + level : ''}" data-act="openMatch" data-id="${m.id}" style="${tileStyle(m)}" title="${esc(title)}">
     <span class="tile__no">${m.id}</span>
     ${tileLabel(m)}

@@ -12,6 +12,7 @@ import * as trip from './views/trip.js';
 import * as cities from './views/cities.js';
 import * as city from './views/city.js';
 import * as crew from './views/crew.js';
+import { mountFrozenHeader } from './views/schedule.js';
 
 const ROUTES = { matches, trip, cities, city, crew };
 
@@ -118,6 +119,7 @@ function render() {
   const grid2 = view.querySelector('.sched-scroll');
   if (grid2 && gridPos) [grid2.scrollLeft, grid2.scrollTop] = gridPos;
   measureBars();
+  mountFrozenHeader(view);
 
   const tab = r.name === 'city' ? 'cities' : r.name;
   document.querySelectorAll('.tabbar a, .topnav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));

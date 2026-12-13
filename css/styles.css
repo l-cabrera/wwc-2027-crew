@@ -939,16 +939,29 @@ fieldset legend { margin-bottom: 8px; padding: 0; }
 .sched-scroll {
   margin: 14px -16px 0;
   padding: 0 0 6px;
-  overflow: auto;
+  overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  /* Its own scroll area, as tall as the room between the sticky bars, so the
-     date rows (top) and city column (left) stay frozen like in a spreadsheet.
-     --filters-h and --tabbar-h are measured in app.js. */
-  max-height: calc(100vh - var(--topbar-h) - var(--filters-h, 0px) - var(--tabbar-h, 0px) - 8px);
-  max-height: calc(100dvh - var(--topbar-h) - var(--filters-h, 0px) - var(--tabbar-h, 0px) - 8px);
-  min-height: 260px;
 }
+/* Frozen date header: a strip laid over the real header that sticks under the
+   filters bar while the grid is on screen; its clipped copy of the table shows
+   just the header rows (see mountFrozenHeader). --filters-h is measured in app.js. */
+.sched-wrap { position: relative; margin-top: 14px; }
+.sched-wrap > .sched-scroll { margin-top: 0; }
+.sched-frozen {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--filters-h, 0px));
+  z-index: 4;
+  margin: 0 -16px;
+}
+.sched-frozen__clip {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.sched-frozen__clip::-webkit-scrollbar { display: none; }
+.sched-frozen__clip .sched { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .sched-scroll:focus-visible { outline-offset: -3px; }
 .sched {
   --poster: #7a59a8;
@@ -974,17 +987,14 @@ fieldset legend { margin-bottom: 8px; padding: 0; }
   text-align: center;
 }
 .sched-band th.sched-band--rest { background: var(--poster); }
-/* Frozen header rows. The 3px poster-colored spread fills the border-spacing
-   gaps so tiles don't peek through while scrolling under them. */
-.sched thead th { position: sticky; z-index: 3; box-shadow: 0 0 0 3px var(--poster); }
-.sched-band th { top: 0; }
-.sched thead tr + tr th { top: 33px; } /* band height 30 + spacing 3 */
+/* The 3px poster-colored spread fills the border-spacing gaps so tiles don't
+   peek through around the frozen city column. */
+.sched thead th { box-shadow: 0 0 0 3px var(--poster); }
 .sched-band th > span { position: sticky; left: 140px; right: 8px; display: inline-block; }
 .sched-corner {
   position: sticky;
   left: 0;
-  top: 0;
-  z-index: 4 !important;
+  z-index: 3;
   background: var(--poster);
   vertical-align: bottom;
   text-align: left;

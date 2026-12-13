@@ -93,6 +93,43 @@ function tile(m, scope, team) {
   </button>`;
 }
 
+// Frozen date header. The grid scrolls sideways in its own box, which stops a
+// plain `position: sticky` header from sticking to the page as you scroll down.
+// So a copy of the table, clipped to its header rows, sits in a sticky strip
+// laid over the real header and follows
+// the grid's sideways scroll. Swiping the copy scrolls the grid too.
+export function mountFrozenHeader(root) {
+  const grid = root.querySelector('.sched-scroll');
+  const clip = root.querySelector('.sched-frozen__clip');
+  if (!grid || !clip) return;
+  const table = grid.querySelector('.sched');
+  const copy = table.cloneNode(true);
+  copy.querySelectorAll('[data-act], a, [tabindex]').forEach((el) => {
+    el.removeAttribute('data-act');
+    el.setAttribute('tabindex', '-1');
+  });
+  clip.replaceChildren(copy);
+  const fit = () => {
+    const head = table.tHead;
+    const h = `${head.offsetTop + head.offsetHeight + 3}px`;
+    clip.style.height = h;
+    clip.parentElement.style.height = h; // sticks only while the grid is on screen…
+    clip.parentElement.style.marginBottom = `-${h}`; // …and sits right on top of the real header
+    clip.scrollLeft = grid.scrollLeft;
+  };
+  fit();
+  let syncing = null;
+  const follow = (from, to) => () => {
+    if (syncing && syncing !== from) return;
+    syncing = from;
+    to.scrollLeft = from.scrollLeft;
+    requestAnimationFrame(() => { syncing = null; });
+  };
+  grid.addEventListener('scroll', follow(grid, clip), { passive: true });
+  clip.addEventListener('scroll', follow(clip, grid), { passive: true });
+  if (document.fonts?.status !== 'loaded') document.fonts?.ready.then(fit);
+}
+
 export function renderGrid(scope, team = '') {
   const { matches } = store.data;
   const cities = [...store.data.cities].sort((a, b) => a.name.localeCompare(b.name, 'pt'));
@@ -163,7 +200,9 @@ export function renderGrid(scope, team = '') {
     })
     .join('');
 
-  return `<div class="sched-scroll" tabindex="0" aria-label="Match schedule grid. Scroll sideways for more days.">
+  return `<div class="sched-wrap">
+    <div class="sched-frozen" aria-hidden="true"><div class="sched-frozen__clip"></div></div>
+    <div class="sched-scroll" tabindex="0" aria-label="Match schedule grid. Scroll sideways for more days.">
       <table class="sched">
         <thead>
           <tr class="sched-band"><th class="sched-corner" rowspan="2"><span>Tap a match to RSVP</span></th>
@@ -172,6 +211,7 @@ export function renderGrid(scope, team = '') {
         </thead>
         <tbody>${rows}</tbody>
       </table>
+    </div>
     </div>
     <p class="sched-key">
       <span><span class="dot" style="--av:${COLORS.cyan}">AB</span> going</span>

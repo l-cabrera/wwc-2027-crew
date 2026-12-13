@@ -109,9 +109,15 @@ function render() {
 
   const r = currentRoute();
   const key = `${r.name}/${r.arg}`;
+  // Keep the schedule grid's own scroll position across re-renders (e.g. after an RSVP).
+  const grid = view.querySelector('.sched-scroll');
+  const gridPos = grid && key === lastRouteKey ? [grid.scrollLeft, grid.scrollTop] : null;
   view.innerHTML = ROUTES[r.name].render(r.arg);
   if (key !== lastRouteKey) window.scrollTo(0, 0);
   lastRouteKey = key;
+  const grid2 = view.querySelector('.sched-scroll');
+  if (grid2 && gridPos) [grid2.scrollLeft, grid2.scrollTop] = gridPos;
+  measureBars();
 
   const tab = r.name === 'city' ? 'cities' : r.name;
   document.querySelectorAll('.tabbar a, .topnav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
@@ -119,6 +125,16 @@ function render() {
   $('#sync').classList.toggle('on', store.syncing || store.saving);
   $('#sync').classList.toggle('sync--saving', store.saving);
 }
+
+// Heights of the sticky filters bar and the bottom tab bar, so the schedule grid
+// can size its own scroll area to what's left of the screen.
+function measureBars() {
+  const h = (el) => (el && getComputedStyle(el).display !== 'none' ? el.getBoundingClientRect().height : 0);
+  const root = document.documentElement.style;
+  root.setProperty('--filters-h', `${h(document.querySelector('#view .filters'))}px`);
+  root.setProperty('--tabbar-h', `${h(document.querySelector('.tabbar'))}px`);
+}
+window.addEventListener('resize', measureBars);
 
 // ---- Event delegation: data-act (click), data-submit, data-input, data-change ----
 document.addEventListener('click', (e) => {

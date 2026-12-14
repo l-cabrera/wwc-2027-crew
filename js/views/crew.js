@@ -2,9 +2,15 @@
 // travel and plans, so friends can line their trips up.
 
 import { store, sel } from '../store.js';
-import { esc, same, slug, fmtDay, fmtWeekday, fmtTime, fmtRange, isAttending, placeIcon } from '../util.js';
+import { esc, same, slug, fmtDay, fmtWeekday, fmtTime, fmtRange, isAttending, isPlanning, placeIcon } from '../util.js';
 import { avatar, statusPill, emptyState, sectionTitle } from '../ui.js';
 import { teamsHtml } from './matches.js';
+import { ticketCard } from './trip.js';
+import { renderTimeline } from './crewtimeline.js';
+import { STORAGE_PREFIX } from '../api.js';
+
+const VIEW_KEY = STORAGE_PREFIX + 'crew-view';
+let view = localStorage.getItem(VIEW_KEY) === 'timeline' ? 'timeline' : 'people';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -46,6 +52,14 @@ export function render(arg) {
 }
 
 function renderList() {
+  const viewBtn = (k, label) => `<button class="seg__btn ${view === k ? 'on' : ''}" data-act="setCrewView" data-v="${k}">${label}</button>`;
+  const toggle = `<div class="seg seg--view" role="group" aria-label="View">${viewBtn('people', '☺ People')}${viewBtn('timeline', '▤ Timeline')}</div>`;
+  if (view === 'timeline') {
+    return `<section class="page">
+      <header class="page-head page-head--row"><div><h1>The crew</h1><p>Who’s where, day by day. Dashed = just planning.</p></div>${toggle}</header>
+      ${renderTimeline()}
+    </section>`;
+  }
   const people = crewList().sort((a, b) => (same(a.name, store.me) ? -1 : same(b.name, store.me) ? 1 : a.name.localeCompare(b.name)));
   const rows = people
     .map((m) => {
@@ -60,7 +74,7 @@ function renderList() {
     })
     .join('');
   return `<section class="page">
-    <header class="page-head"><h1>The crew</h1><p>${plural(people.length, 'person', 'people')}. Tap someone to see their matches and travel.</p></header>
+    <header class="page-head page-head--row"><div><h1>The crew</h1><p>${plural(people.length, 'person', 'people')}. Tap someone to see their matches and travel.</p></div>${toggle}</header>
     ${people.length > 8 ? `<label class="field crew-search"><span class="sr-only">Find someone</span><input type="search" data-input="filterCrew" placeholder="Find someone…" autocomplete="off"></label>` : ''}
     <div class="crew-list">${rows || emptyState('Nobody here yet')}</div>
   </section>`;
@@ -89,6 +103,7 @@ function renderPerson(name) {
   const trips = sel.tripsOf(m.name).sort((a, b) => (a.arrival || '').localeCompare(b.arrival || ''));
   const plans = store.data.places.filter((p) => p.going.some((n) => same(n, m.name))).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   const both = isMe ? [] : shared(m.name, store.me);
+  const tickets = sel.ticketsOf(m.name);
 
   const matchSections = GROUPS.map(([title, f]) => {
     const list = rs.filter((x) => f(x.r.status));
@@ -99,7 +114,7 @@ function renderPerson(name) {
     .map(
       (t) => `<li><a class="it-row" href="#/city/${slug(t.city)}">
         <span class="it-row__date"><b>${fmtDay(t.arrival) || '?'}</b>${fmtWeekday(t.arrival)}</span>
-        <span class="it-row__main">📍 ${esc(t.city)}<span class="it-row__sub">${fmtRange(t.arrival, t.departure)}${t.lodging ? ' · ' + esc(t.lodging) : ''}${t.lodgingName ? ' · ' + esc(t.lodgingName) : ''}</span></span>
+        <span class="it-row__main">📍 ${esc(t.city)}${isPlanning(t) ? ' <span class="plan-tag">Planning</span>' : ''}<span class="it-row__sub">${fmtRange(t.arrival, t.departure)}${t.lodging ? ' · ' + esc(t.lodging) : ''}${t.lodgingName ? ' · ' + esc(t.lodgingName) : ''}</span></span>
       </a></li>`,
     )
     .join('');
@@ -122,11 +137,17 @@ function renderPerson(name) {
     ${both.length ? `<p class="person-both">🤝 You're both down for <b>${plural(both.length, 'match', 'matches')}</b>: ${both.map((x) => `<button class="link-btn" data-act="openMatch" data-id="${x.m.id}">#${x.m.id} ${fmtDay(x.m.date)}</button>`).join(', ')}</p>` : ''}
     ${matchSections || emptyState(isMe ? "You haven't RSVP'd to any matches yet" : `${m.name} hasn't RSVP'd to any matches yet`)}
     ${tripRows ? `${sectionTitle('Travel')}<ul class="it-list">${tripRows}</ul>` : ''}
+    ${tickets.length ? `${sectionTitle('Ticket purchase numbers')}<p class="ticket-help">Buying for one of these matches? Enter ${isMe ? 'your' : `${esc(m.name)}’s`} number to try to sit together.</p><div class="ticket-list">${tickets.map((k) => ticketCard(k, { editable: isMe })).join('')}</div>` : ''}
     ${planRows ? `${sectionTitle('Plans')}<ul class="it-list">${planRows}</ul>` : ''}
   </section>`;
 }
 
 export const actions = {
+  setCrewView(el) {
+    view = el.dataset.v;
+    localStorage.setItem(VIEW_KEY, view);
+    store.emit();
+  },
   filterCrew(input) {
     const q = input.value.trim().toLowerCase();
     document.querySelectorAll('.crew-row').forEach((el) => (el.hidden = !!q && !el.dataset.search.includes(q)));

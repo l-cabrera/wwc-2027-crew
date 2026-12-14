@@ -8,8 +8,13 @@ The Google Sheet stays the backend. The app is a nicer way to read and write it.
   (Going / Interested / Need a ticket / Have extra ticket) and see who's going.
 - **My trip**: your city stays in date order, with your matches and plans inside each one,
   who else is in town those days, and a nudge when you RSVP'd to a match but haven't logged travel there.
+  A stay can be **just planning** (rough dates, shown dashed everywhere) or **booked**; "I booked it" flips it.
+  Also **My ticket purchase numbers**: the number from each ticket purchase and the matches it covers,
+  so crew buying the same match can enter it to try to sit together.
 - **Crew**: everyone in the group; tap someone to see the matches they're going to, interested in or
-  need tickets for, their travel and plans, and which matches you're both down for.
+  need tickets for, their travel, purchase numbers and plans, and which matches you're both down for.
+  The **Timeline** view shows every day of the trip: how many of the crew are in each city, and each
+  person's stays (dashed = planning) and matches. Match pages list everyone's purchase numbers, tap to copy.
 - **Cities**: a map of Brazil with the host cities where they really are (tap one to open it) and a
   city-to-city distance table. Per city, a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
   overlapping nights), joinable places and plans, the matches there, and the crew guide from the sheet.
@@ -54,7 +59,8 @@ Everyone else goes through the app and the group code.
 
 ### 4. Updating the script later
 After editing `Code.gs`: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
-The URL stays the same.
+The URL stays the same. Until then, new features that save something (e.g. purchase numbers) say the
+script needs updating. Running `setup` again is optional: the new tab and columns are created on first use.
 
 ## The draw
 
@@ -75,7 +81,8 @@ Just don't rename these headers:
 |---|---|---|
 | Match Schedule | read only | Match #, Date, Stage / Group, City, Stadium, Matchup |
 | RSVP Log | one row per person per match | Member Name, Match #, RSVP Status, Ticket Qty, Notes / Contact |
-| Travel & Lodging | one row per person per city stay | Member Name, Host City, Arrival Date, Landing Time, Departure Date, Lodging Status, Hotel / Airbnb Name, Address / Neighborhood, Notes / Flight Info, ID |
+| Travel & Lodging | one row per person per city stay | Member Name, Host City, Arrival Date, Landing Time, Departure Date, Lodging Status, Hotel / Airbnb Name, Address / Neighborhood, Notes / Flight Info, ID, Plan (Planning / Booked; blank = Booked) |
+| Ticket Purchases | ticket purchase numbers, one row per purchase | ID, Member Name, Purchase #, Seats, Matches (e.g. `1, 18`), Notes, Updated |
 | Cities & Hangouts | read only (the crew guide) | Host City, Travel Dates, Lodging Status, Accommodation Notes, Best Neighborhoods to Stay, Places to Party & Nightlife, Must-Visit Between Games |
 | Members | the name picker, PINs | Name, Color, Added, PIN, Photo |
 | Photos (hidden) | profile pictures, one small image per person | Name, Version, Photo, Updated |

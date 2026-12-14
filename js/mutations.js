@@ -5,6 +5,8 @@
 
 import { same, newId } from './util.js';
 
+const cleanTicketNumber = (s) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40);
+
 function ensureMember(db, name, color = '') {
   if (!db.members.some((m) => same(m.name, name))) db.members.push({ name, color, photo: '' });
 }
@@ -33,7 +35,7 @@ export const mutations = {
     if (!trip.city) throw new Error('Pick a city.');
     if (trip.arrival && trip.departure && trip.departure < trip.arrival) throw new Error('Departure is before arrival.');
     const id = trip.id || newId();
-    const row = { ...trip, id, member: actor };
+    const row = { ...trip, id, member: actor, plan: trip.plan === 'Planning' ? 'Planning' : 'Booked' };
     const i = db.trips.findIndex((t) => t.id === id);
     if (i >= 0) {
       if (!same(db.trips[i].member, actor)) throw new Error('You can only edit your own travel.');
@@ -47,6 +49,36 @@ export const mutations = {
     if (i < 0) return;
     if (!same(db.trips[i].member, actor)) throw new Error('You can only delete your own travel.');
     db.trips.splice(i, 1);
+  },
+
+  /** A ticket purchase number, so crew buying the same matches can try to sit together. */
+  saveTicket(db, { ticket }, actor) {
+    db.tickets ||= [];
+    const number = cleanTicketNumber(ticket.number);
+    if (!number) throw new Error('Enter the purchase number.');
+    const id = ticket.id || newId();
+    const row = {
+      id,
+      member: actor,
+      number,
+      seats: Math.max(1, Math.min(20, Math.round(Number(ticket.seats)) || 1)),
+      matches: [...new Set((ticket.matches || []).map(Number).filter((n) => n > 0 && n < 1000))].sort((a, b) => a - b),
+      notes: String(ticket.notes ?? '').trim().slice(0, 200),
+    };
+    const i = db.tickets.findIndex((t) => t.id === id);
+    if (i >= 0) {
+      if (!same(db.tickets[i].member, actor)) throw new Error('You can only edit your own purchase numbers.');
+      db.tickets[i] = row;
+    } else db.tickets.push(row);
+    ensureMember(db, actor);
+  },
+
+  deleteTicket(db, { id }, actor) {
+    db.tickets ||= [];
+    const i = db.tickets.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    if (!same(db.tickets[i].member, actor)) throw new Error('You can only delete your own purchase numbers.');
+    db.tickets.splice(i, 1);
   },
 
   savePlace(db, { place }, actor) {

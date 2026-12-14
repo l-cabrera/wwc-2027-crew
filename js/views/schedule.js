@@ -93,7 +93,7 @@ function tile(m, scope, team) {
   </button>`;
 }
 
-// Frozen date header. The grid scrolls sideways in its own box, which stops a
+// Frozen date header (the match grid and the crew timeline). The grid scrolls sideways in its own box, which stops a
 // plain `position: sticky` header from sticking to the page as you scroll down.
 // So a copy of the table, clipped to its header rows, sits in a sticky strip
 // laid over the real header and follows
@@ -102,7 +102,7 @@ export function mountFrozenHeader(root) {
   const grid = root.querySelector('.sched-scroll');
   const clip = root.querySelector('.sched-frozen__clip');
   if (!grid || !clip) return;
-  const table = grid.querySelector('.sched');
+  const table = grid.querySelector('table');
   const copy = table.cloneNode(true);
   copy.querySelectorAll('[data-act], a, [tabindex]').forEach((el) => {
     el.removeAttribute('data-act');

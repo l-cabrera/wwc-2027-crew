@@ -18,6 +18,9 @@ const read = (k) => {
 };
 const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
+// Older copies of the sheet's script don't send purchase numbers yet.
+const normalize = (data) => ({ tickets: [], ...withFixtures(data) });
+
 const listeners = new Set();
 let pending = 0;
 
@@ -58,12 +61,12 @@ export const store = {
   /** Restore the cached snapshot so the app opens instantly, then refresh. */
   init() {
     if (this.session.code) this.data = read(CACHE_KEY);
-    if (this.data) this.data = withFixtures(this.data);
+    if (this.data) this.data = normalize(this.data);
     if (this.data) syncPhotos(this.data.members, this.session.code).then((changed) => changed && this.emit());
   },
 
   setData(data) {
-    data = withFixtures(data);
+    data = normalize(data);
     this.data = data;
     write(CACHE_KEY, data);
     this.emit();
@@ -156,6 +159,7 @@ export const store = {
     payload = structuredClone(payload);
     if (action === 'saveTrip' && !payload.trip.id) payload.trip.id = newId();
     if (action === 'savePlace' && !payload.place.id) payload.place.id = newId();
+    if (action === 'saveTicket' && !payload.ticket.id) payload.ticket.id = newId();
 
     const before = this.data;
     const draft = structuredClone(before);
@@ -171,6 +175,7 @@ export const store = {
       pending--;
       this.data = before;
       if (e.authError) this.saveSession({ pin: '' }); // PIN changed or reset: ask for it again
+      if (/^Unknown action/.test(e.message)) e.message = 'The sheet’s script needs updating before this can be saved. Ask an organizer to deploy the new version.';
       if (e.badCode) return this.signOut();
       this.emit();
       throw e;
@@ -193,6 +198,8 @@ export const sel = {
   tripsIn: (city) => store.data.trips.filter((t) => t.city === city),
   matchesIn: (city) => store.data.matches.filter((m) => m.city === city),
   placesIn: (city) => store.data.places.filter((p) => p.city === city),
+  ticketsOf: (name) => store.data.tickets.filter((t) => same(t.member, name)),
+  ticketsFor: (matchId) => store.data.tickets.filter((t) => t.matches.includes(Number(matchId))),
 
   /**
    * Everyone (except `except`) who will be in `city` at some point between

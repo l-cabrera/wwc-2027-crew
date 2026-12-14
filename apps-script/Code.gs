@@ -40,6 +40,7 @@ const TABS = {
   trips: 'Travel & Lodging',
   places: 'Places & Plans',
   photos: 'Photos',
+  tickets: 'Ticket Purchases',
 };
 
 const RSVP_STATUSES = ['Going', 'Interested', 'Extra Ticket', 'Need Ticket', 'Skipping'];
@@ -58,6 +59,10 @@ const PIN_LOCK_SECONDS = 15 * 60; // …for this long
 const READ_ACTIONS = { bootstrap: true, photos: true };
 const PIN_ACTIONS = { checkPin: true, claimPin: true, addMember: true };
 const PLACE_HEADERS = ['ID', 'City', 'Title', 'Category', 'Date', 'Time', 'Link', 'Notes', 'Added By', 'Going', 'Created'];
+// Ticket purchase numbers: crew buying the same match can enter them to try to sit together.
+// Matches = comma-separated match numbers.
+const TICKET_HEADERS = ['ID', 'Member Name', 'Purchase #', 'Seats', 'Matches', 'Notes', 'Updated'];
+// Travel & Lodging also gets a "Plan" column: Planning (tentative) or Booked. Blank counts as Booked.
 
 // ---------------------------------------------------------------------------
 // Entry points
@@ -199,15 +204,17 @@ const ACTIONS = {
     if (arrival && departure && departure < arrival) throw new Error('Departure is before arrival.');
     const landing = LANDING_TIMES.indexOf(trip.landing) >= 0 ? trip.landing : '';
     const lodging = LODGING_STATUSES.indexOf(trip.lodging) >= 0 ? trip.lodging : '';
+    const plan = trip.plan === 'Planning' ? 'Planning' : 'Booked';
 
     const t = table_(TABS.trips, 'Member Name');
     t.ensureColumn('ID');
+    t.ensureColumn('Plan');
     const id = validId_(trip.id);
     const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
     if (idx >= 0 && !same_(t.get(t.values[idx], 'Member Name'), actor)) throw new Error('You can only edit your own travel.');
 
     const writable = ['Member Name', 'Host City', 'Arrival Date', 'Landing Time', 'Departure Date',
-      'Lodging Status', 'Hotel / Airbnb Name', 'Address / Neighborhood', 'Notes / Flight Info', 'ID'];
+      'Lodging Status', 'Hotel / Airbnb Name', 'Address / Neighborhood', 'Notes / Flight Info', 'ID', 'Plan'];
     const row = idx >= 0 ? t.sheetRow(idx) : t.freeRow('Member Name', writable);
     t.write(row, {
       'Member Name': actor,
@@ -220,6 +227,7 @@ const ACTIONS = {
       'Address / Neighborhood': clean_(trip.address, 200),
       'Notes / Flight Info': clean_(trip.notes, 400),
       'ID': id,
+      'Plan': plan,
     });
     addMemberIfMissing_(actor);
   },
@@ -232,7 +240,43 @@ const ACTIONS = {
     if (idx < 0) return;
     if (!same_(t.get(t.values[idx], 'Member Name'), actor)) throw new Error('You can only delete your own travel.');
     t.clear(t.sheetRow(idx), ['Member Name', 'Host City', 'Arrival Date', 'Landing Time', 'Departure Date',
-      'Lodging Status', 'Hotel / Airbnb Name', 'Address / Neighborhood', 'Notes / Flight Info', 'ID']);
+      'Lodging Status', 'Hotel / Airbnb Name', 'Address / Neighborhood', 'Notes / Flight Info', 'ID', 'Plan']);
+  },
+
+  saveTicket: function (req, actor) {
+    const k = req.ticket || {};
+    const number = String(k.number == null ? '' : k.number).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40);
+    if (!number) throw new Error('Enter the purchase number.');
+    const matches = String((k.matches || []).join(','))
+      .split(',')
+      .map(function (x) { return Math.round(Number(x)); })
+      .filter(function (n, i, a) { return n > 0 && n < 1000 && a.indexOf(n) === i; })
+      .sort(function (a, b) { return a - b; });
+    const t = ensureTab_(TABS.tickets, TICKET_HEADERS);
+    const id = validId_(k.id);
+    const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
+    if (idx >= 0 && !same_(t.get(t.values[idx], 'Member Name'), actor)) throw new Error('You can only edit your own purchase numbers.');
+    const row = idx >= 0 ? t.sheetRow(idx) : t.freeRow('ID', ['ID', 'Member Name']);
+    t.write(row, {
+      'ID': id,
+      'Member Name': actor,
+      'Purchase #': "'" + number, // always text, so long numbers and leading zeros survive
+      'Seats': clampInt_(k.seats, 1, 20),
+      'Matches': matches.join(', '),
+      'Notes': clean_(k.notes, 200),
+      'Updated': new Date(),
+    });
+    addMemberIfMissing_(actor);
+  },
+
+  deleteTicket: function (req, actor) {
+    if (!optionalTab_(TABS.tickets)) return;
+    const t = ensureTab_(TABS.tickets, TICKET_HEADERS);
+    const id = String(req.id || '');
+    const idx = t.findIndex(function (r) { return String(t.get(r, 'ID')) === id; });
+    if (idx < 0) return;
+    if (!same_(t.get(t.values[idx], 'Member Name'), actor)) throw new Error('You can only delete your own purchase numbers.');
+    t.sh.deleteRow(t.sheetRow(idx));
   },
 
   savePlace: function (req, actor) {
@@ -347,6 +391,21 @@ function snapshot_() {
     };
   }) : [];
 
+  const tickets = optionalTab_(TABS.tickets) ? rows_(TABS.tickets, 'ID', function (t, r) {
+    const id = String(t.get(r, 'ID')).trim();
+    const member = String(t.get(r, 'Member Name')).trim();
+    const number = String(t.get(r, 'Purchase #')).trim();
+    if (!id || !member || !number) return null;
+    return {
+      id: id,
+      member: member,
+      number: number,
+      seats: Number(t.get(r, 'Seats')) || 1,
+      matches: String(t.get(r, 'Matches')).split(/[,\s]+/).map(Number).filter(function (n) { return n > 0; }),
+      notes: String(t.get(r, 'Notes')),
+    };
+  }) : [];
+
   // Members = the Members tab, plus anyone who appears in the data but was added by hand.
   const members = [];
   const seen = {};
@@ -365,8 +424,9 @@ function snapshot_() {
   rsvps.forEach(function (r) { addM(r.member); });
   trips.forEach(function (r) { addM(r.member); });
   places.forEach(function (p) { addM(p.addedBy); p.going.forEach(function (n) { addM(n); }); });
+  tickets.forEach(function (k) { addM(k.member); });
 
-  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, at: new Date().toISOString() };
+  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, tickets: tickets, at: new Date().toISOString() };
 }
 
 /** Reads trips; rows typed in by hand get an ID so the app can edit them. */
@@ -394,6 +454,7 @@ function tripsWithIds_(tz) {
       lodgingName: String(t.get(r, 'Hotel / Airbnb Name')),
       address: String(t.get(r, 'Address / Neighborhood')),
       notes: String(t.get(r, 'Notes / Flight Info')),
+      plan: norm_(t.get(r, 'Plan')) === 'planning' ? 'Planning' : 'Booked',
     });
   });
   return out;
@@ -411,7 +472,11 @@ function setup() {
   if (!photos.sh.isSheetHidden()) photos.sh.hideSheet();
   const places = ensureTab_(TABS.places, PLACE_HEADERS);
   places.sh.getRange(1, places.cols['Time'] + 1, places.sh.getMaxRows(), 1).setNumberFormat('@');
-  table_(TABS.trips, 'Member Name').ensureColumn('ID');
+  const trips = table_(TABS.trips, 'Member Name');
+  trips.ensureColumn('ID');
+  trips.ensureColumn('Plan');
+  const tickets = ensureTab_(TABS.tickets, TICKET_HEADERS);
+  tickets.sh.getRange(1, tickets.cols['Purchase #'] + 1, tickets.sh.getMaxRows(), 1).setNumberFormat('@');
 
   // Seed Members with everyone already in the sheet.
   const snap = snapshot_();

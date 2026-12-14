@@ -91,6 +91,8 @@ export const statusInfo = (key) => STATUSES.find((s) => s.key === key) || { key,
 export const isAttending = (status) => status === 'Going' || status === 'Extra Ticket';
 
 export const LODGING = ['Booked', 'Open to Joint Airbnb', 'Need Lodging', 'Staying w/ Friends'];
+/** A stay is either a tentative plan or booked. Stays from before this existed count as booked. */
+export const isPlanning = (trip) => trip?.plan === 'Planning';
 export const LANDING = ['Morning', 'Afternoon', 'Evening'];
 export const PLACE_CATEGORIES = [
   { key: 'Food & Drink', icon: '🍽️' },

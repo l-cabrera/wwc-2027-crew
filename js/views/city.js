@@ -1,7 +1,7 @@
 // One host city: who's in town (timeline), shared Airbnb board, plans, matches, guide.
 
 import { store, sel } from '../store.js';
-import { esc, same, slug, fmtDay, fmtWeekday, fmtRange, daysBetween, rangesOverlap, isAttending, cityMeta, cityStyle, COLORS, memberColor, placeIcon } from '../util.js';
+import { esc, same, slug, fmtDay, fmtWeekday, fmtRange, daysBetween, rangesOverlap, isAttending, isPlanning, cityMeta, cityStyle, COLORS, memberColor, placeIcon } from '../util.js';
 import { avatar, avatarStack, cityChevron, sectionTitle, emptyState, run } from '../ui.js';
 import { matchCard } from './matches.js';
 import { openTripForm, openPlaceForm, canEditPlace, addDays } from './forms.js';
@@ -77,7 +77,7 @@ function townChart(city) {
         row(
           t.member,
           fmtRange(t.arrival, t.departure),
-          `<span class="tl-bar" style="left:${pos(t.arrival)}%;width:${w(t.arrival, t.departure)}%;--bar:${COLORS[memberColor(sel.member(t.member))]}" title="${esc(t.member)}: ${fmtRange(t.arrival, t.departure)}"></span>`,
+          `<span class="tl-bar ${isPlanning(t) ? 'tl-bar--plan' : ''}" style="left:${pos(t.arrival)}%;width:${w(t.arrival, t.departure)}%;--bar:${COLORS[memberColor(sel.member(t.member))]}" title="${esc(t.member)}: ${fmtRange(t.arrival, t.departure)}${isPlanning(t) ? ' (just planning)' : ''}"></span>`,
         ),
       )
       .join('')}
@@ -93,7 +93,7 @@ function townChart(city) {
     <div class="tl-row tl-row--axis tl-row--labels"><span class="tl-name"></span><div class="tl-track">
       <span style="left:0">${fmtDay(from)}</span><span style="right:0">${fmtDay(to)}</span>
     </div></div>
-    <p class="tl-legend">${visibleMatches.length ? '⚽ = match day · ' : ''}${matchOnly.size ? 'dots = going to a match but no stay logged yet' : 'bars = logged stays'}</p>
+    <p class="tl-legend">${visibleMatches.length ? '⚽ = match day · ' : ''}${matchOnly.size ? 'dots = going to a match but no stay logged yet · ' : ''}bars = stays${trips.some(isPlanning) ? ' (dashed = just planning)' : ''}</p>
   </div>`;
 }
 
@@ -115,7 +115,7 @@ function airbnbBoard(city) {
     const ov = mine.filter((m) => m.id !== t.id).map((m) => overlapNights(m.arrival, m.departure, t.arrival, t.departure)).reduce((a, b) => Math.max(a, b), -1);
     return `<li class="bnb ${same(t.member, store.me) ? 'bnb--me' : ''}">
       ${avatar(t.member)}
-      <div><b>${esc(t.member)}</b>${same(t.member, store.me) ? ' <em>(you)</em>' : ''}
+      <div><b>${esc(t.member)}</b>${same(t.member, store.me) ? ' <em>(you)</em>' : ''}${isPlanning(t) ? ' <span class="plan-tag">Planning</span>' : ''}
         <span class="bnb__dates">${fmtRange(t.arrival, t.departure)} · ${nights(t.arrival, t.departure)} nights</span>
         ${t.address || t.notes ? `<span class="bnb__notes">${esc([t.address, t.notes].filter(Boolean).join(' · '))}</span>` : ''}
       </div>

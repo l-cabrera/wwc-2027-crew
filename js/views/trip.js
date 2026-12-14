@@ -2,13 +2,33 @@
 // who else is in town, and nudges for matches with no travel logged.
 
 import { store, sel } from '../store.js';
-import { esc, same, slug, fmtDay, fmtWeekday, fmtTime, fmtRange, daysBetween, inRange, cityMeta, cityStyle, placeIcon } from '../util.js';
+import { esc, same, slug, fmtDay, fmtWeekday, fmtTime, fmtRange, daysBetween, inRange, cityMeta, cityStyle, placeIcon, isPlanning } from '../util.js';
 import { avatar, statusPill, emptyState, sectionTitle } from '../ui.js';
 import { teamsHtml, openMatch } from './matches.js';
-import { openTripForm, addDays } from './forms.js';
+import { openTripForm, openTicketForm, copyText, addDays, TICKET_HELP } from './forms.js';
 import { placeCard } from './city.js';
 
 const plural = (n, one, many) => (n === 1 ? one : many);
+
+/** One purchase number: big and tap-to-copy, with the matches it covers. */
+export function ticketCard(k, { editable = false } = {}) {
+  const ms = k.matches.map((id) => sel.match(id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+  return `<article class="ticket">
+    <div class="ticket__top">
+      <button class="ticket__number" data-act="copyCode" data-code="${esc(k.number)}" title="Copy">${esc(k.number)}<span class="ticket__copy">Copy</span></button>
+      <span class="ticket__seats">${k.seats} ${plural(k.seats, 'seat', 'seats')}</span>
+      ${editable ? `<button class="btn btn--sm btn--ghost" data-act="editTicket" data-id="${esc(k.id)}">Edit</button>` : ''}
+    </div>
+    ${
+      ms.length
+        ? `<div class="ticket__matches">${ms
+            .map((m) => `<button class="ticket__match" data-act="openMatchFromTrip" data-id="${m.id}" style="${cityStyle(m.city)}"><b>#${m.id}</b> ${fmtDay(m.date)} · ${esc(cityMeta(m.city).code)}</button>`)
+            .join('')}</div>`
+        : '<p class="muted small">No matches picked yet.</p>'
+    }
+    ${k.notes ? `<p class="ticket__notes">${esc(k.notes)}</p>` : ''}
+  </article>`;
+}
 const nights = (a, b) => (a && b ? Math.max(0, daysBetween(a, b)) : 0);
 
 function matchRow(m, r) {
@@ -36,6 +56,7 @@ export function render() {
     .filter((x) => x.m)
     .sort((a, b) => a.m.date.localeCompare(b.m.date));
   const myPlaces = store.data.places.filter((p) => p.going.some((n) => same(n, me)));
+  const tickets = sel.ticketsOf(me);
 
   const used = new Set();
   const stops = legs.map((leg) => {
@@ -57,14 +78,22 @@ export function render() {
   const legHtml = ({ leg, ms, ps }) => {
     const town = sel.inTown(leg.city, leg.arrival, leg.departure, me);
     const items = [...ms.map((x) => ({ d: x.m.date, html: matchRow(x.m, x.r) })), ...ps.map((p) => ({ d: p.date, html: placeRow(p) }))].sort((a, b) => a.d.localeCompare(b.d));
-    return `<article class="leg" style="${cityStyle(leg.city)}">
+    const plan = isPlanning(leg);
+    return `<article class="leg ${plan ? 'leg--plan' : ''}" style="${cityStyle(leg.city)}">
       <header class="leg__head">
         <a class="leg__city" href="#/city/${slug(leg.city)}"><span class="leg__code">${esc(cityMeta(leg.city).code)}</span>${esc(leg.city)}</a>
-        <button class="btn btn--sm btn--ghost" data-act="editTrip" data-id="${esc(leg.id)}">Edit</button>
+        <span class="leg__btns">
+          ${plan ? `<button class="btn btn--sm" data-act="bookTrip" data-id="${esc(leg.id)}">I booked it</button>` : ''}
+          <button class="btn btn--sm btn--ghost" data-act="editTrip" data-id="${esc(leg.id)}">Edit</button>
+        </span>
       </header>
-      <p class="leg__dates"><b>${fmtRange(leg.arrival, leg.departure)}</b> · ${nights(leg.arrival, leg.departure)} nights${leg.landing ? ` · lands ${esc(leg.landing.toLowerCase())}` : ''}</p>
-      <p class="leg__lodging">${leg.lodging ? `<span class="tag tag--solid">${esc(leg.lodging)}</span>` : '<span class="tag">Lodging TBD</span>'}
-        ${esc([leg.lodgingName, leg.address].filter(Boolean).join(' · '))}</p>
+      <p class="leg__dates"><b>${fmtRange(leg.arrival, leg.departure)}</b> · ${nights(leg.arrival, leg.departure)} nights${plan ? ' <span class="plan-tag">Planning</span>' : leg.landing ? ` · lands ${esc(leg.landing.toLowerCase())}` : ''}</p>
+      ${
+        plan && !leg.lodging && !leg.lodgingName && !leg.address
+          ? ''
+          : `<p class="leg__lodging">${leg.lodging ? `<span class="tag tag--solid">${esc(leg.lodging)}</span>` : '<span class="tag">Lodging TBD</span>'}
+        ${esc([leg.lodgingName, leg.address].filter(Boolean).join(' · '))}</p>`
+      }
       ${leg.notes ? `<p class="leg__notes">✈ ${esc(leg.notes)}</p>` : ''}
       ${items.length ? `<ul class="it-list">${items.map((i) => i.html).join('')}</ul>` : ''}
       <div class="leg__town">${
@@ -105,6 +134,13 @@ export function render() {
         ? `<div class="timeline">${stops.map((s) => (s.type === 'leg' ? legHtml(s) : orphanHtml(s))).join('')}</div>`
         : emptyState('Your trip is a blank page', 'Start by RSVPing to a few matches, then add where you’re staying in each city.', '<a class="btn btn--primary" href="#/matches">Browse matches</a>')
     }
+    ${sectionTitle('My ticket purchase numbers', '<button class="btn btn--sm" data-act="addTicket">+ Add</button>')}
+    <p class="ticket-help">${TICKET_HELP} Add yours once you’ve bought.</p>
+    ${
+      tickets.length
+        ? `<div class="ticket-list">${tickets.map((k) => ticketCard(k, { editable: true })).join('')}</div>`
+        : `<p class="muted">No purchase numbers yet.</p>`
+    }
     ${someday.length ? `${sectionTitle('Plans you’re in')}<div class="place-list">${someday.map((p) => placeCard(p, { showCity: true })).join('')}</div>` : ''}
   </section>`;
 }
@@ -115,6 +151,18 @@ export const actions = {
     const t = store.data.trips.find((x) => x.id === el.dataset.id);
     if (t) openTripForm(t);
   },
+  /** "I booked it": the same stay, switched to booked, to fill in flights and lodging. */
+  bookTrip(el) {
+    const t = store.data.trips.find((x) => x.id === el.dataset.id);
+    if (t) openTripForm(t, { plan: 'Booked' });
+  },
+  addTicket: (el) => openTicketForm(null, el.dataset.match ? { matches: [Number(el.dataset.match)] } : {}),
+  editTicket(el) {
+    const k = store.data.tickets.find((x) => x.id === el.dataset.id);
+    if (k) openTicketForm(k);
+  },
+  copyCode: (el) => copyText(el.dataset.code, `Copied ${el.dataset.code} ✓`),
+  copyCodes: (el) => copyText(el.dataset.codes.split('|').join('\n'), 'Copied all purchase numbers ✓'),
   addTripFor(el) {
     const { city, date } = el.dataset;
     openTripForm(null, city ? { city, arrival: date ? addDays(date, -1) : '', departure: date ? addDays(date, 1) : '' } : {});

@@ -168,6 +168,26 @@ export function openMatch(id) {
   const rsvps = sel.rsvpsFor(id).filter((r) => r.status !== 'Skipping');
   const current = mine?.status && mine.status !== 'Skipping' ? mine.status : '';
   const others = sel.inTown(m.city, m.date, m.date, store.me).filter((p) => !rsvps.some((r) => same(r.member, p.name)));
+  const tix = sel.ticketsFor(m.id).sort((a, b) => (same(a.member, store.me) ? -1 : same(b.member, store.me) ? 1 : a.member.localeCompare(b.member)));
+  const iHaveOne = tix.some((k) => same(k.member, store.me));
+  const buying = ['Going', 'Extra Ticket', 'Need Ticket'].includes(current);
+  const tixHtml =
+    tix.length || buying
+      ? `<h3 class="sheet-h">Purchase numbers</h3>
+    ${
+      tix.length
+        ? `<p class="muted small">Buying for this match? Enter these when you check out to try to sit with the crew, or close by.</p>
+      <ul class="tix-list">${tix
+        .map(
+          (k) => `<li>${avatar(k.member, { size: 'sm' })}<span class="tix-list__name">${esc(k.member)}${same(k.member, store.me) ? ' <em>(you)</em>' : ''}<small>${k.seats} ${k.seats === 1 ? 'seat' : 'seats'}${k.notes ? ` · ${esc(k.notes)}` : ''}</small></span>
+          <button class="ticket__number ticket__number--sm" data-act="copyCode" data-code="${esc(k.number)}" title="Copy">${esc(k.number)}<span class="ticket__copy">Copy</span></button></li>`,
+        )
+        .join('')}</ul>
+      ${tix.length > 1 ? `<button class="btn btn--sm" data-act="copyCodes" data-codes="${esc(tix.map((k) => k.number).join('|'))}">Copy all ${tix.length}</button>` : ''}`
+        : '<p class="muted small">Nobody has shared a purchase number for this match yet.</p>'
+    }
+    ${!iHaveOne && current !== 'Need Ticket' ? `<button class="link-btn tix-add" data-act="addTicket" data-match="${m.id}">+ Add my purchase number</button>` : ''}`
+      : '';
 
   const groups = STATUSES.map((s) => {
     const rs = rsvps.filter((r) => r.status === s.key);
@@ -214,6 +234,7 @@ export function openMatch(id) {
     </form>
     <h3 class="sheet-h">The crew</h3>
     ${groups || '<p class="muted">Nobody has RSVP’d yet. Be the first!</p>'}
+    ${tixHtml}
     ${others.length ? `<p class="also">Also in ${esc(m.city)} that day: ${others.map((p) => `${avatar(p.name, { size: 'sm' })} ${esc(p.name)}`).join(', ')}</p>` : ''}`,
     {
       onMount(sheet) {

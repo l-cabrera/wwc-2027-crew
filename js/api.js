@@ -64,7 +64,7 @@ function liveBackend(url) {
 }
 
 // Demo mode: a fake backend in localStorage that follows the same rules as Code.gs.
-const DEMO_KEY = 'wwc-demo-db-v2';
+const DEMO_KEY = 'wwc-demo-db-v3';
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 function demoBackend() {
@@ -80,6 +80,7 @@ function demoBackend() {
       rsvps: [...SEED.rsvps, ...DEMO_EXTRAS.rsvps],
       trips: DEMO_EXTRAS.trips,
       places: DEMO_EXTRAS.places,
+      tickets: DEMO_EXTRAS.tickets,
       photoData: {},
     });
   };

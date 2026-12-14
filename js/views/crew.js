@@ -132,7 +132,8 @@ function renderPerson(name) {
     <a class="back" href="#/crew">← Crew</a>
     <header class="person-head">
       ${avatar(m.name, { size: 'xl' })}
-      <div><h1>${esc(m.name)}${isMe ? ' <span class="muted">(you)</span>' : ''}</h1><p>${summary(m.name)}</p></div>
+      <div><h1>${esc(m.name)}${isMe ? ' <span class="muted">(you)</span>' : ''}</h1><p>${summary(m.name)}</p>
+        ${m.email || isMe ? `<p class="person-contact">${m.email ? `<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : ''}${isMe ? `<button class="link-btn" data-act="editProfile">${m.email ? 'Edit profile' : 'Edit name · add email'}</button>` : ''}</p>` : ''}</div>
     </header>
     ${both.length ? `<p class="person-both">🤝 You're both down for <b>${plural(both.length, 'match', 'matches')}</b>: ${both.map((x) => `<button class="link-btn" data-act="openMatch" data-id="${x.m.id}">#${x.m.id} ${fmtDay(x.m.date)}</button>`).join(', ')}</p>` : ''}
     ${matchSections || emptyState(isMe ? "You haven't RSVP'd to any matches yet" : `${m.name} hasn't RSVP'd to any matches yet`)}

@@ -84,7 +84,7 @@ Just don't rename these headers:
 | Travel & Lodging | one row per person per city stay | Member Name, Host City, Arrival Date, Landing Time, Departure Date, Lodging Status, Hotel / Airbnb Name, Address / Neighborhood, Notes / Flight Info, ID, Plan (Planning / Booked; blank = Booked) |
 | Ticket Purchases | ticket purchase numbers, one row per purchase | ID, Member Name, Purchase #, Seats, Matches (e.g. `1, 18`), Notes, Updated |
 | Cities & Hangouts | read only (the crew guide) | Host City, Travel Dates, Lodging Status, Accommodation Notes, Best Neighborhoods to Stay, Places to Party & Nightlife, Must-Visit Between Games |
-| Members | the name picker, PINs | Name, Color, Added, PIN, Photo |
+| Members | the name picker, PINs, optional emails | Name, Color, Added, PIN, Photo, Email |
 | Photos (hidden) | profile pictures, one small image per person | Name, Version, Photo, Updated |
 | Places & Plans | joinable plans | ID, City, Title, Category, Date, Time, Link, Notes, Added By, Going, Created |
 
@@ -104,6 +104,12 @@ Someone could claim a name before its owner does; if that happens, clear the PIN
 **Photos.** People add one from the menu (tap your avatar, top right). The app crops and shrinks it
 on the phone to a ~20 KB square, stored in the hidden *Photos* tab, and each phone caches it.
 Delete a row there to remove a photo.
+
+**Names and emails.** From the menu, *Edit name & email* lets people rename themselves (for example to
+add a last name) and add an optional email, which shows on their crew page. A rename is written to every
+tab that holds their name: Members, Photos, RSVP Log, Travel & Lodging, Places & Plans (Added By and
+Going) and Ticket Purchases. The PIN stays the same. Names must be unique and can't contain commas.
+If you rename someone by hand in the sheet, change it in all those tabs too.
 
 **Rules the script enforces:** you can only edit or delete your own travel and RSVPs, and only the person
 who added a plan can edit or delete it. Anyone can join a plan. Text that looks like a formula

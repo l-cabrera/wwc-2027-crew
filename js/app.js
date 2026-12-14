@@ -13,6 +13,7 @@ import * as cities from './views/cities.js';
 import * as city from './views/city.js';
 import * as crew from './views/crew.js';
 import { mountFrozenHeader } from './views/schedule.js';
+import { openProfileForm } from './views/forms.js';
 
 const ROUTES = { matches, trip, cities, city, crew };
 
@@ -27,6 +28,7 @@ const shellActions = {
         </label>
         <div>
           <h2 class="sheet-title">Hi, ${esc(store.me)}</h2>
+          ${sel.member(store.me).email ? `<p class="muted small me-email">${esc(sel.member(store.me).email)}</p>` : ''}
           <div class="me-head__actions">
             <label class="btn btn--sm">${hasPhoto ? 'Change photo' : 'Add a photo'}<input type="file" accept="image/*" data-change="pickPhoto" hidden></label>
             ${hasPhoto ? '<button class="link-btn" data-act="removePhoto">Remove</button>' : ''}
@@ -34,6 +36,7 @@ const shellActions = {
         </div>
       </div>
       <div class="menu">
+        <button class="menu__item" data-act="editProfile">✏️ Edit name &amp; email</button>
         <button class="menu__item" data-act="refreshNow">↻ Refresh from the sheet</button>
         <button class="menu__item" data-act="switchMember">👤 I'm not ${esc(store.me)}</button>
         ${IS_DEMO ? '<button class="menu__item" data-act="resetDemo">🧹 Reset demo data</button>' : ''}
@@ -56,6 +59,9 @@ const shellActions = {
   },
   async removePhoto(el) {
     if (await run(() => store.setPhoto(''), 'Photo removed', { button: el, busyLabel: 'Removing…' })) shellActions.openMenu();
+  },
+  editProfile() {
+    openProfileForm();
   },
   async refreshNow() {
     closeSheet();

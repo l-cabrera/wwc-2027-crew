@@ -30,6 +30,14 @@ export function rememberPhoto(name, v, url) {
   persist();
 }
 
+/** Keep a cached photo when its owner changes their name. */
+export function renamePhoto(from, to) {
+  if (k(from) === k(to) || !cache[k(from)]) return;
+  cache[k(to)] = cache[k(from)];
+  delete cache[k(from)];
+  persist();
+}
+
 let inflight = null;
 /** Fetch any photos that are new or changed. Resolves true if something changed. */
 export async function syncPhotos(members, code) {

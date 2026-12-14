@@ -169,6 +169,40 @@ export function openTicketForm(ticket = null, prefill = {}) {
   );
 }
 
+/** Your name (as the crew sees it) and an optional email. Renaming updates every row in the sheet. */
+export function openProfileForm() {
+  const me = sel.member(store.me);
+  openSheet(
+    `<h2 class="sheet-title">Edit profile</h2>
+    <form class="form" data-form="profile">
+      <label class="field"><span>Name</span>
+        <input name="name" required maxlength="40" value="${esc(store.me)}" autocomplete="name" placeholder="e.g. Sam Rivera"></label>
+      <p class="muted small field-help">Add your last name so people can tell who’s who as the crew grows. Your RSVPs, travel, plans and purchase numbers move with you.</p>
+      <label class="field"><span>Email (optional)</span>
+        <input name="email" type="email" maxlength="100" value="${esc(me.email || '')}" autocomplete="email" inputmode="email" placeholder="you@example.com"></label>
+      <p class="muted small field-help">Shown on your crew page, so people can reach you about tickets and plans.</p>
+      <div class="btn-row"><button class="btn btn--primary" type="submit">Save</button></div>
+    </form>`,
+    {
+      onMount(sheet) {
+        const form = sheet.querySelector('form');
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = form.elements.name.value;
+          const email = form.email.value.trim();
+          const old = store.me;
+          const ok = await run(() => store.updateProfile({ name, email }), 'Profile saved ✓', {
+            button: e.submitter || form.querySelector('[type=submit]'),
+            close: true,
+          });
+          // Viewing your own crew page? Follow the new name.
+          if (ok && location.hash.startsWith('#/crew/') && same(decodeURIComponent(location.hash.slice(7)), old)) location.replace(`#/crew/${encodeURIComponent(store.me)}`);
+        });
+      },
+    },
+  );
+}
+
 /** Copy a purchase number (or several) to the clipboard. */
 export async function copyText(text, okMsg = 'Copied ✓') {
   try {

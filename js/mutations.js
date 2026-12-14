@@ -7,11 +7,61 @@ import { same, newId } from './util.js';
 
 const cleanTicketNumber = (s) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40);
 
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+
+/** A display name: one line, no commas (the sheet keeps lists of names comma-separated). */
+export function cleanName(s) {
+  const name = String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!name) throw new Error('Enter your name.');
+  if (name.length > 40) throw new Error('Keep your name under 40 characters.');
+  if (name.includes(',')) throw new Error('Names can’t have commas.');
+  if (/^[=+\-@']/.test(name)) throw new Error('Start your name with a letter.');
+  return name;
+}
+
+export function cleanEmail(s) {
+  const email = String(s ?? '').trim();
+  if (email && (email.length > 100 || !EMAIL_RE.test(email))) throw new Error('That email doesn’t look right.');
+  return email;
+}
+
+/** Every place a member's name is stored, besides the member list itself. */
+function namesIn(db) {
+  return [
+    ...db.rsvps.map((r) => r.member),
+    ...db.trips.map((t) => t.member),
+    ...(db.places || []).flatMap((p) => [p.addedBy, ...(p.going || [])]),
+    ...(db.tickets || []).map((k) => k.member),
+  ];
+}
+
 function ensureMember(db, name, color = '') {
   if (!db.members.some((m) => same(m.name, name))) db.members.push({ name, color, photo: '' });
 }
 
 export const mutations = {
+  /** Change your name (everywhere it appears) and your optional email. */
+  updateProfile(db, { name, email }, actor) {
+    name = cleanName(name);
+    email = cleanEmail(email);
+    if (!same(name, actor)) {
+      const taken = db.members.some((m) => same(m.name, name)) || namesIn(db).some((n) => same(n, name));
+      if (taken) throw new Error('Someone in the crew already goes by that name.');
+    }
+    ensureMember(db, actor);
+    const swap = (n) => (same(n, actor) ? name : n);
+    const me = db.members.find((m) => same(m.name, actor));
+    me.name = name;
+    me.email = email;
+    db.rsvps.forEach((r) => (r.member = swap(r.member)));
+    db.trips.forEach((t) => (t.member = swap(t.member)));
+    (db.places || []).forEach((p) => {
+      p.addedBy = swap(p.addedBy);
+      p.going = (p.going || []).map(swap);
+    });
+    (db.tickets || []).forEach((k) => (k.member = swap(k.member)));
+  },
+
   /** `v` is a short version id; the photo data itself travels separately. */
   setPhoto(db, { photo, v }, actor) {
     ensureMember(db, actor);

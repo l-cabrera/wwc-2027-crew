@@ -132,6 +132,14 @@ function demoBackend() {
         } catch (e) {
           throw new ApiError(e.message);
         }
+        if (action === 'updateProfile') {
+          const p = db.photoData[member.toLowerCase()];
+          if (p) {
+            delete db.photoData[member.toLowerCase()];
+            p.name = payload.name.trim();
+            db.photoData[p.name.toLowerCase()] = p;
+          }
+        }
         if (action === 'setPhoto') {
           if (payload.photo) db.photoData[member.toLowerCase()] = { name: member, v: payload.v, url: payload.photo };
           else delete db.photoData[member.toLowerCase()];

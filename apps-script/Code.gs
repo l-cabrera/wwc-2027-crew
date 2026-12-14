@@ -48,7 +48,7 @@ const LODGING_STATUSES = ['Booked', 'Open to Joint Airbnb', 'Need Lodging', 'Sta
 const LANDING_TIMES = ['Morning', 'Afternoon', 'Evening'];
 const PLACE_CATEGORIES = ['Food & Drink', 'Nightlife', 'Sightseeing', 'Beach & Outdoors', 'Watch Party', 'Other'];
 
-const MEMBER_HEADERS = ['Name', 'Color', 'Added', 'PIN', 'Photo'];
+const MEMBER_HEADERS = ['Name', 'Color', 'Added', 'PIN', 'Photo', 'Email'];
 const PHOTO_HEADERS = ['Name', 'Version', 'Photo', 'Updated'];
 
 const PIN_MAX_TRIES = 5; // wrong PINs in a row before a name is locked…
@@ -145,8 +145,63 @@ const ACTIONS = {
   addMember: function (req, actor) {
     const pin = validPin_(req.pin);
     const t = ensureTab_(TABS.members, MEMBER_HEADERS);
-    if (t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); }) >= 0 || nameInData_(actor)) throw new Error('name_taken');
+    if (t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); }) >= 0 || nameUsedAnywhere_(actor)) throw new Error('name_taken');
     t.write(t.freeRow('Name', ['Name', 'Color']), { Name: actor, Color: clean_(req.color, 20), Added: new Date(), PIN: "'" + pin });
+  },
+
+  /**
+   * Change your name and/or optional email. A new name is written everywhere
+   * the old one appears: Members, Photos, RSVPs, Travel, Places (Added By and
+   * Going) and Ticket Purchases.
+   */
+  updateProfile: function (req, actor) {
+    const name = String(req.name == null ? '' : req.name).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!name) throw new Error('Enter your name.');
+    if (name.length > 40) throw new Error('Keep your name under 40 characters.');
+    if (name.indexOf(',') >= 0) throw new Error('Names can’t have commas.');
+    if (/^[=+\-@']/.test(name)) throw new Error('Start your name with a letter.');
+    const email = String(req.email == null ? '' : req.email).trim();
+    if (email && (email.length > 100 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email))) throw new Error('That email doesn’t look right.');
+
+    const t = ensureTab_(TABS.members, MEMBER_HEADERS);
+    if (!same_(name, actor)) {
+      const taken = t.findIndex(function (r) { return same_(t.get(r, 'Name'), name); }) >= 0 || nameUsedAnywhere_(name);
+      if (taken) throw new Error('Someone in the crew already goes by that name.');
+    }
+    const idx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
+    if (idx < 0) throw new Error('pin_required');
+    t.write(t.sheetRow(idx), { Name: name, Email: email });
+    if (name === actor) return;
+
+    renameIn_(TABS.photos, 'Name');
+    renameIn_(TABS.rsvps, 'Member Name');
+    renameIn_(TABS.trips, 'Member Name');
+    renameIn_(TABS.places, 'ID', 'Added By');
+    renameIn_(TABS.places, 'ID', 'Going', true);
+    renameIn_(TABS.tickets, 'ID', 'Member Name');
+    // A failed-PIN counter belongs to the person, not the old spelling.
+    const cache = CacheService.getScriptCache();
+    const fails = cache.get('pinfail:' + norm_(actor));
+    if (fails) { cache.put('pinfail:' + norm_(name), fails, PIN_LOCK_SECONDS); cache.remove('pinfail:' + norm_(actor)); }
+
+    /** Rewrites cells in column `col` of a tab (found by its `key` header) that name `actor`. */
+    function renameIn_(tab, key, col, isList) {
+      if (!optionalTab_(tab)) return;
+      col = col || key;
+      const tb = table_(tab, key);
+      if (tb.cols[col] == null) return;
+      tb.values.forEach(function (r, i) {
+        const v = String(tb.get(r, col));
+        if (isList) {
+          const names = splitNames_(v);
+          if (names.some(function (n) { return same_(n, actor); })) {
+            tb.write(tb.sheetRow(i), (function (o) { o[col] = names.map(function (n) { return same_(n, actor) ? name : n; }).join(', '); return o; })({}));
+          }
+        } else if (same_(v, actor)) {
+          tb.write(tb.sheetRow(i), (function (o) { o[col] = name; return o; })({}));
+        }
+      });
+    }
   },
 
   /** Save (or with an empty photo, remove) your profile photo. */
@@ -409,15 +464,15 @@ function snapshot_() {
   // Members = the Members tab, plus anyone who appears in the data but was added by hand.
   const members = [];
   const seen = {};
-  function addM(name, color, hasPin, photo) {
+  function addM(name, color, hasPin, photo, email) {
     name = String(name || '').trim();
     if (!name || seen[name.toLowerCase()]) return;
     seen[name.toLowerCase()] = true;
-    members.push({ name: name, color: color || '', hasPin: !!hasPin, photo: photo || '' });
+    members.push({ name: name, color: color || '', hasPin: !!hasPin, photo: photo || '', email: email || '' });
   }
   if (optionalTab_(TABS.members)) {
     rows_(TABS.members, 'Name', function (t, r) {
-      addM(t.get(r, 'Name'), String(t.get(r, 'Color')), !!pinOf_(t.get(r, 'PIN')), String(t.get(r, 'Photo')));
+      addM(t.get(r, 'Name'), String(t.get(r, 'Color')), !!pinOf_(t.get(r, 'PIN')), String(t.get(r, 'Photo')), String(t.get(r, 'Email')).trim());
       return null;
     });
   }
@@ -619,6 +674,20 @@ function nameInData_(name) {
     if (t.findIndex(function (r) { return same_(t.get(r, snap[k]), name); }) >= 0) return true;
   }
   return false;
+}
+
+/** True if the name appears anywhere a member's name is stored (other than the Members tab). */
+function nameUsedAnywhere_(name) {
+  if (nameInData_(name)) return true;
+  const spots = [[TABS.places, 'ID', 'Added By'], [TABS.places, 'ID', 'Going', true], [TABS.tickets, 'ID', 'Member Name']];
+  return spots.some(function (s) {
+    if (!optionalTab_(s[0])) return false;
+    const t = table_(s[0], s[1]);
+    return t.findIndex(function (r) {
+      const v = t.get(r, s[2]);
+      return s[3] ? splitNames_(v).some(function (n) { return same_(n, name); }) : same_(v, name);
+    }) >= 0;
+  });
 }
 
 function addMemberIfMissing_(name) {

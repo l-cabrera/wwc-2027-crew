@@ -1431,3 +1431,8 @@ fieldset legend { margin-bottom: 8px; padding: 0; }
 }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Edit profile */
+.field-help { margin: -8px 0 4px; }
+.me-email { margin: -4px 0 8px; overflow-wrap: anywhere; }
+.person-head .person-contact { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-top: 6px; color: var(--ink); overflow-wrap: anywhere; }

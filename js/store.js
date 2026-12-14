@@ -1,8 +1,8 @@
 // App state: who you are, the latest snapshot of the sheet, and the write path.
 
 import { api, STORAGE_PREFIX } from './api.js';
-import { syncPhotos, rememberPhoto } from './photos.js';
-import { mutations } from './mutations.js';
+import { syncPhotos, rememberPhoto, renamePhoto } from './photos.js';
+import { mutations, cleanName } from './mutations.js';
 import { withFixtures } from './data/fixtures.js';
 import { newId, same, isAttending, rangesOverlap, inRange } from './util.js';
 
@@ -83,6 +83,29 @@ export const store = {
     } catch (e) {
       // put the old one back (it is still cached under its own version unless we overwrote it)
       if (!prev.photo) rememberPhoto(this.me, '', '');
+      throw e;
+    }
+  },
+
+  /** Rename yourself (everywhere in the sheet) and set your optional email. */
+  async updateProfile({ name, email }) {
+    const old = this.me;
+    name = cleanName(name); // throws on a bad name before anything changes
+    const p = this.act('updateProfile', { name, email }); // sends as the old name, then shows the new one
+    const renamed = name !== old;
+    if (renamed) {
+      renamePhoto(old, name);
+      this.saveSession({ member: name });
+      this.emit();
+    }
+    try {
+      await p;
+    } catch (e) {
+      if (renamed) {
+        renamePhoto(name, old);
+        this.saveSession({ member: old });
+        this.emit();
+      }
       throw e;
     }
   },

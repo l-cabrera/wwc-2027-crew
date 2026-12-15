@@ -68,7 +68,7 @@ export function render() {
 }
 
 const pinField = (label) => `<label class="field"><span>${label}</span>
-    <input class="pin-input" name="pin" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="••••" title="4 digits">
+    <input class="pin-input" type="password" name="pin" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="••••" title="4 digits">
   </label>`;
 
 function renderPin() {
@@ -81,9 +81,9 @@ function renderPin() {
       <div class="pin-who">${avatar(store.me, { size: 'lg' })}<b>${esc(store.me)}</b></div>
       ${
         has
-          ? `${pinField('Your PIN')}<p class="hint">Forgot it? Ask the organizer, who can look it up or reset it.</p>`
+          ? `${pinField('Your PIN')}<p class="hint">Forgot it? <button type="button" class="link-btn link-btn--inline" data-act="openHelp">Message ${esc(CONFIG.CONTACT_NAME)}</button>, who can look it up or reset it.</p>`
           : `${pinField('Set a 4-digit PIN for your name')}
-             <p class="hint">${known ? 'Your name doesn’t have a PIN yet.' : ''} From now on, changes to your RSVPs and travel need it. Pick something you'll remember; the organizer can look it up if you forget.</p>`
+             <p class="hint">${known ? 'Your name doesn’t have a PIN yet.' : ''} From now on, changes to your RSVPs and travel need it. Pick something you'll remember; ${esc(CONFIG.CONTACT_NAME)} can look it up if you forget.</p>`
       }
       ${IS_DEMO ? `<p class="hint">Demo: sample people use <b>${DEMO_PIN}</b>.</p>` : ''}
       <button class="btn btn--primary btn--block" type="submit">${has ? 'Sign in' : 'Save my PIN'}</button>

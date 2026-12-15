@@ -13,7 +13,7 @@ import * as cities from './views/cities.js';
 import * as city from './views/city.js';
 import * as crew from './views/crew.js';
 import { mountFrozenHeader } from './views/schedule.js';
-import { openProfileForm } from './views/forms.js';
+import { openProfileForm, copyText } from './views/forms.js';
 
 const ROUTES = { matches, trip, cities, city, crew };
 
@@ -59,6 +59,27 @@ const shellActions = {
   },
   async removePhoto(el) {
     if (await run(() => store.setPhoto(''), 'Photo removed', { button: el, busyLabel: 'Removing…' })) shellActions.openMenu();
+  },
+  /** "?" in the top bar: how to reach LC with a question, an idea or a bug. */
+  openHelp() {
+    const name = esc(CONFIG.CONTACT_NAME);
+    const email = CONFIG.CONTACT_EMAIL.join('@');
+    const who = store.me ? `\n\n— ${store.me}` : '';
+    const mail = (subject, body = '') =>
+      `mailto:${email}?subject=${encodeURIComponent(`Brasil 27 app: ${subject}`)}&body=${encodeURIComponent(body + who)}`;
+    const bug = 'What happened:\n\nWhat I expected:\n\nWhere in the app (tab / screen):\n\nPhone and browser:';
+    openSheet(`<h2 class="sheet-title">Questions? Ideas?</h2>
+      <p class="sheet-lede">If you have a question, a feature request or found a bug, send ${name} a message.</p>
+      <div class="menu">
+        <a class="menu__item" href="${mail('Question')}">💬 Ask a question</a>
+        <a class="menu__item" href="${mail('Feature idea')}">💡 Suggest a feature</a>
+        <a class="menu__item" href="${mail('Bug', bug)}">🐞 Report a bug</a>
+      </div>
+      <p class="help-email muted small">Or email ${name} at <b>${esc(email)}</b>
+        <button class="link-btn" data-act="copyHelpEmail">Copy</button></p>`);
+  },
+  copyHelpEmail() {
+    copyText(CONFIG.CONTACT_EMAIL.join('@'), 'Email copied ✓');
   },
   editProfile() {
     openProfileForm();

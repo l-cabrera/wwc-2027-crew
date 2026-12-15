@@ -7,6 +7,11 @@ export const CONFIG = {
   // Shown in the header and on the join screen.
   CREW_NAME: 'DC Crew',
 
+  // Who to ask for help: shown in the "?" button and wherever the app says to ask someone.
+  // The email is stored in two parts so it isn't sitting in the page as one plain address.
+  CONTACT_NAME: 'LC',
+  CONTACT_EMAIL: ['drlautarocabrera', 'gmail.com'],
+
   // How often (ms) to pull fresh data while the app is open.
   REFRESH_MS: 90_000,
 };

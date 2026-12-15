@@ -19,7 +19,7 @@ export const DEMO_PIN = '1234';
 const MESSAGES = {
   bad_code: 'That group code is not right.',
   bad_pin: 'That PIN is not right.',
-  locked: 'Too many wrong PINs. This name is locked for 15 minutes. Ask the organizer if you forgot it.',
+  locked: `Too many wrong PINs. This name is locked for 15 minutes. Ask ${CONFIG.CONTACT_NAME} if you forgot it.`,
   pin_required: 'Set a PIN for your name first.',
   already_has_pin: 'This name already has a PIN. Enter it instead.',
   name_taken: 'That name is taken. Pick it from the list if it is you.',

@@ -1436,3 +1436,14 @@ fieldset legend { margin-bottom: 8px; padding: 0; }
 .field-help { margin: -8px 0 4px; }
 .me-email { margin: -4px 0 8px; overflow-wrap: anywhere; }
 .person-head .person-contact { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-top: 6px; color: var(--ink); overflow-wrap: anywhere; }
+
+/* Help button ("?") next to the avatar */
+.help-btn {
+  width: 32px; height: 32px; flex: none; display: grid; place-items: center;
+  border-radius: 50%; border: 2px solid #fff; background: transparent; color: #fff;
+  font: 800 17px/1 var(--body); cursor: pointer; padding: 0;
+}
+.help-btn:hover { background: rgba(255, 255, 255, 0.15); }
+a.menu__item { display: block; text-decoration: none; color: inherit; }
+.help-email { overflow-wrap: anywhere; }
+.link-btn--inline { padding: 0; font: inherit; vertical-align: baseline; }

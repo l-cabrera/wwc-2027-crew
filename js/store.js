@@ -1,6 +1,7 @@
 // App state: who you are, the latest snapshot of the sheet, and the write path.
 
 import { api, STORAGE_PREFIX } from './api.js';
+import { CONFIG } from './config.js';
 import { syncPhotos, rememberPhoto, renamePhoto } from './photos.js';
 import { mutations, cleanName } from './mutations.js';
 import { withFixtures } from './data/fixtures.js';
@@ -198,7 +199,7 @@ export const store = {
       pending--;
       this.data = before;
       if (e.authError) this.saveSession({ pin: '' }); // PIN changed or reset: ask for it again
-      if (/^Unknown action/.test(e.message)) e.message = 'The sheet’s script needs updating before this can be saved. Ask an organizer to deploy the new version.';
+      if (/^Unknown action/.test(e.message)) e.message = `This can’t be saved until the sheet is updated. Let ${CONFIG.CONTACT_NAME} know (tap ? at the top).`;
       if (e.badCode) return this.signOut();
       this.emit();
       throw e;

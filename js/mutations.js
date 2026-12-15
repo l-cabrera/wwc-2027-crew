@@ -4,6 +4,41 @@
 // Rules here mirror apps-script/Code.gs.
 
 import { same, newId } from './util.js';
+import { withFixtures } from './data/fixtures.js';
+import { isLocked, cleanBracket, cleanKnockout, evalKnockout, progressOf } from './bracket.js';
+import { FORMATIONS, slotsOf, playerById, fitsSlot } from './xi.js';
+
+export const EXTRA_KINDS = ['bracket', 'knockout', 'xi'];
+
+/** Tidy and check an entry's picks before saving. Throws on anything that isn't allowed. */
+function cleanEntry(db, kind, data) {
+  const matches = withFixtures(db).matches;
+  const results = db.results || [];
+  data = data && typeof data === 'object' ? structuredClone(data) : {};
+  const tb = data.tb === '' || data.tb == null ? '' : Math.max(0, Math.min(30, Math.round(Number(data.tb)) || 0));
+  if (kind === 'bracket') {
+    const g = {};
+    for (const [id, o] of Object.entries(data.g || {})) if (['H', 'D', 'A'].includes(o) && Number(id) >= 1 && Number(id) <= 48) g[id] = o;
+    const order = {};
+    for (const [k, v] of Object.entries(data.order || {})) if (/^[A-H]$/.test(k) && Array.isArray(v)) order[k] = v.map(String).slice(0, 4);
+    return cleanBracket(matches, { g, order, ko: data.ko || {}, tb });
+  }
+  if (kind === 'knockout') {
+    if (!evalKnockout(results, {}).ready) throw new Error('The knockout bracket opens once the Round of 16 is set.');
+    return cleanKnockout(results, { ko: data.ko || {}, tb });
+  }
+  // Dream XI
+  const f = FORMATIONS[data.f] ? data.f : '4-3-3';
+  const { pos } = slotsOf(f);
+  const p = Array.from({ length: 11 }, (_, i) => String(data.p?.[i] || '').slice(0, 80));
+  const ids = p.filter(Boolean);
+  if (new Set(ids).size !== ids.length) throw new Error('Each player can only be in your XI once.');
+  p.forEach((id, i) => {
+    const pl = id && playerById(id);
+    if (pl && pl.pos && !fitsSlot(pl, pos[i])) throw new Error(pos[i] === 'GK' ? 'Only a goalkeeper can play in goal.' : 'Goalkeepers can only play in goal.');
+  });
+  return { f, p, c: ids.includes(data.c) ? data.c : '' };
+}
 
 const cleanTicketNumber = (s) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 40);
 
@@ -32,6 +67,7 @@ function namesIn(db) {
     ...db.trips.map((t) => t.member),
     ...(db.places || []).flatMap((p) => [p.addedBy, ...(p.going || [])]),
     ...(db.tickets || []).map((k) => k.member),
+    ...(db.extras || []).map((x) => x.member),
   ];
 }
 
@@ -60,6 +96,20 @@ export const mutations = {
       p.going = (p.going || []).map(swap);
     });
     (db.tickets || []).forEach((k) => (k.member = swap(k.member)));
+    (db.extras || []).forEach((x) => (x.member = swap(x.member)));
+  },
+
+  /** Your bracket, knockout bracket or Dream XI (one of each per person). */
+  savePrediction(db, { kind, data }, actor) {
+    if (!EXTRA_KINDS.includes(kind)) throw new Error('Unknown game.');
+    if (kind !== 'xi' && isLocked(kind, withFixtures(db).matches)) throw new Error('Picks are locked: the games have started.');
+    data = cleanEntry(db, kind, data);
+    db.extras ||= [];
+    const row = { member: actor, kind, data, progress: progressOf(kind, data, withFixtures(db).matches, db.results || []) };
+    const i = db.extras.findIndex((x) => same(x.member, actor) && x.kind === kind);
+    if (i >= 0) db.extras[i] = row;
+    else db.extras.push(row);
+    ensureMember(db, actor);
   },
 
   /** `v` is a short version id; the photo data itself travels separately. */

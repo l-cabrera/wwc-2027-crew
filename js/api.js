@@ -9,6 +9,9 @@ import { CONFIG } from './config.js';
 import { mutations } from './mutations.js';
 import { SEED } from './data/seed.js';
 import { DEMO_EXTRAS } from './data/demo-extras.js';
+import { withFixtures } from './data/fixtures.js';
+import { isLocked, now, progressOf } from './bracket.js';
+import { demoResults, demoBracket, demoKnockout, demoXI } from './demo-sim.js';
 
 // Add ?demo to the address to try the app with sample data (stored in this browser only).
 export const IS_DEMO = !CONFIG.API_URL || new URLSearchParams(location.search).has('demo');
@@ -64,7 +67,7 @@ function liveBackend(url) {
 }
 
 // Demo mode: a fake backend in localStorage that follows the same rules as Code.gs.
-const DEMO_KEY = 'wwc-demo-db-v3';
+const DEMO_KEY = 'wwc-demo-db-v4';
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 function demoBackend() {
@@ -81,14 +84,39 @@ function demoBackend() {
       trips: DEMO_EXTRAS.trips,
       places: DEMO_EXTRAS.places,
       tickets: DEMO_EXTRAS.tickets,
+      extras: demoEntries(),
       photoData: {},
     });
   };
+  // Sample brackets and XIs for a few of the demo crew.
+  function demoEntries() {
+    const matches = withFixtures(SEED).matches;
+    return ['Ana', 'Marcus', 'Priya', 'Jo', 'Sam'].flatMap((name, i) => [
+      { member: name, kind: 'bracket', data: demoBracket(name, matches) },
+      ...(i < 4 ? [{ member: name, kind: 'xi', data: demoXI(name) }] : []),
+    ]).map((x) => ({ ...x, progress: progressOf(x.kind, x.data, matches, []) }));
+  }
+  // Results "so far": made up for every match that has kicked off (see ?now=… in bracket.js).
+  const withResults = (db) => {
+    const matches = withFixtures(db).matches;
+    db.results = demoResults(matches, now());
+    for (const name of ['Ana', 'Marcus', 'Priya']) {
+      if (db.extras.some((x) => x.member === name && x.kind === 'knockout')) continue;
+      const data = demoKnockout(name, db.results);
+      if (data) db.extras.push({ member: name, kind: 'knockout', data, progress: progressOf('knockout', data, matches, db.results) });
+    }
+    return db;
+  };
   const save = (db) => localStorage.setItem(DEMO_KEY, JSON.stringify(db));
   // What the app sees: never the PINs or the photo data.
-  const snapshot = (db) => {
+  // Brackets stay hidden (only how far along people are) until they lock, except your own.
+  const snapshot = (db, viewer = '') => {
     const { photoData, ...rest } = db;
-    return { ...rest, members: db.members.map(({ pin, ...m }) => ({ ...m, hasPin: !!pin })), at: new Date().toISOString() };
+    const matches = withFixtures(db).matches;
+    const extras = (db.extras || []).map((x) =>
+      x.kind === 'xi' || same(x.member, viewer) || isLocked(x.kind, matches) ? x : { member: x.member, kind: x.kind, progress: x.progress },
+    );
+    return { ...rest, extras, members: db.members.map(({ pin, ...m }) => ({ ...m, hasPin: !!pin })), at: new Date().toISOString() };
   };
   const pinCheck = (db, member, pin) => {
     const m = db.members.find((x) => same(x.name, member));
@@ -105,8 +133,11 @@ function demoBackend() {
       // Feel like a network. Add &slow to the address to feel like the real sheet (~2s).
       await new Promise((r) => setTimeout(r, new URLSearchParams(location.search).has('slow') ? 2000 : 250));
       if (String(code).trim().toLowerCase() !== DEMO_CODE) throw new ApiError('bad_code');
-      const db = load();
-      if (action === 'bootstrap') return snapshot(db);
+      const db = withResults(load());
+      if (action === 'bootstrap') {
+        const me = db.members.find((x) => same(x.name, member));
+        return snapshot(db, me?.pin && String(pin || '') === me.pin ? member : '');
+      }
       if (action === 'photos') {
         const want = (payload.names || []).map((n) => n.toLowerCase());
         return { photos: Object.entries(db.photoData).filter(([k]) => want.includes(k)).map(([, p]) => p) };
@@ -145,8 +176,9 @@ function demoBackend() {
           else delete db.photoData[member.toLowerCase()];
         }
       }
+      delete db.results;
       save(db);
-      return snapshot(db);
+      return snapshot(withResults(db), member);
     },
     reset() {
       localStorage.removeItem(DEMO_KEY);

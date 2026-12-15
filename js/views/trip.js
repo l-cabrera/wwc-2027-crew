@@ -128,6 +128,7 @@ export function render() {
     <div class="btn-row">
       <button class="btn btn--primary" data-act="addTripFor">+ Add a city stay</button>
       <a class="btn" href="#/matches">Pick matches</a>
+      <button class="btn" data-act="openCitiesMap">🗺 Show map of host cities</button>
     </div>
     ${
       stops.length

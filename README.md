@@ -15,9 +15,23 @@ The Google Sheet stays the backend. The app is a nicer way to read and write it.
   need tickets for, their travel, purchase numbers and plans, and which matches you're both down for.
   The **Timeline** view shows every day of the trip: how many of the crew are in each city, and each
   person's stays (dashed = planning) and matches. Match pages list everyone's purchase numbers, tap to copy.
-- **Cities**: a map of Brazil with the host cities where they really are (tap one to open it) and a
-  city-to-city distance table. Per city, a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
+  **Show map of host cities** opens a map of Brazil with the host cities where they really are (tap one to open it).
+- **City pages**: a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
   overlapping nights), joinable places and plans, the matches there, and the crew guide from the sheet.
+- **Extras**:
+  - **Bracket challenge**: call every group match (win / draw / loss; sort ties on points yourself), then
+    the knockouts to the final (a draw means penalties: pick who wins them), plus a tiebreaker (total goals in
+    the final). Locks at the opening kickoff. Picks are secret until then.
+  - **Knockout bracket**: a second chance once the real Round of 16 is set; locks at its first kickoff.
+  - **Leaderboard** for both: 1 pt per group result; knockouts 2 / 3 / 5 / 3 (third place) / 8 (final) for the
+    team that goes through, +1 for calling whether it went to penalties.
+  - **Dream XI**: your favorite starting 11 from any country, in 4-3-3, 4-4-2, 3-4-3, 4-2-3-1, 3-5-2 or 5-3-2,
+    with a captain, plus the crew's most-picked players. Goalkeepers only in goal; anyone else anywhere.
+    Needs the squads in `js/data/squads.js` (FIFA announces them about a month before kickoff).
+- **?** (top right): how to reach LC with questions, ideas or bugs. Set in `js/config.js`.
+
+Try the tournament in demo mode with `?demo&now=2027-07-12` (any date): made-up results fill in up to that
+day, so you can see locks, the knockout bracket and the leaderboard.
 
 No build step, no framework, no server: plain HTML, CSS and JavaScript modules.
 
@@ -87,6 +101,8 @@ Just don't rename these headers:
 | Members | the name picker, PINs, optional emails | Name, Color, Added, PIN, Photo, Email |
 | Photos (hidden) | profile pictures, one small image per person | Name, Version, Photo, Updated |
 | Places & Plans | joinable plans | ID, City, Title, Category, Date, Time, Link, Notes, Added By, Going, Created |
+| Extras | brackets and Dream XIs, one row per person per game | Member Name, Kind (bracket / knockout / xi), Data (the picks, JSON), Progress, Updated |
+| Results | real scores, for the leaderboard | Match #, Home, Away (team codes, e.g. BRA), Home Goals, Away Goals, PK Winner, Updated |
 
 *Group Intake* and *Trip Hub* aren't used by the app. They can stay or go.
 
@@ -126,7 +142,11 @@ js/mutations.js       write rules, shared by demo mode and instant UI updates
 js/store.js           session, cached snapshot, optimistic writes, selectors
 js/ui.js              avatars, bottom sheets, toasts, chevron cards
 js/photos.js          photo resize, upload cache
-js/views/*.js         join, matches, schedule (grid), trip, cities, city, crew, forms
+js/views/*.js         join, matches, schedule (grid), trip, cities (map pop-up), city, crew, extras, forms
+js/bracket.js         bracket rules: groups, ties, knockout tree, locks, scoring
+js/xi.js              Dream XI: formations, players, seating rules
+js/data/squads.js     official squads for the Dream XI  ← fill in when FIFA announces them
+js/demo-sim.js        made-up results and sample entries (demo mode only)
 js/teams.js           matchup text → teams with flags
 js/data/teams.js      the 32 teams, play-offs and the draw  ← fill in after the draw
 js/data/seed.js       copy of the sheet's matches & city guide (demo mode only)

@@ -136,7 +136,7 @@ function airbnbBoard(city) {
 
 export function render(citySlug) {
   const c = findCity(citySlug);
-  if (!c) return `<section class="page">${emptyState('City not found', '', '<a class="btn" href="#/cities">All cities</a>')}</section>`;
+  if (!c) return `<section class="page">${emptyState('City not found', '', '<a class="btn" href="#/trip">My trip</a>')}</section>`;
   const city = c.name;
   const matches = sel.matchesIn(city);
   const places = sel.placesIn(city).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '').localeCompare(b.time || ''));
@@ -145,7 +145,7 @@ export function render(citySlug) {
   const crewMatches = matches.filter((m) => sel.rsvpsFor(m.id).some((r) => r.status !== 'Skipping'));
 
   return `<section class="page page--city" style="${cityStyle(city)}">
-    <a class="back" href="#/cities">← All cities</a>
+    <a class="back" href="#/trip">← My trip</a> <button class="back back--btn" data-act="openCitiesMap">🗺 All host cities</button>
     ${cityChevron(city, { big: true, sub: esc(c.travelDates || '') })}
     <div class="stats">
       <div class="stat"><b>${matches.length}</b><span>matches</span></div>

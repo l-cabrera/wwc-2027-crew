@@ -41,6 +41,8 @@ const TABS = {
   places: 'Places & Plans',
   photos: 'Photos',
   tickets: 'Ticket Purchases',
+  extras: 'Extras',
+  results: 'Results',
 };
 
 const RSVP_STATUSES = ['Going', 'Interested', 'Extra Ticket', 'Need Ticket', 'Skipping'];
@@ -62,6 +64,17 @@ const PLACE_HEADERS = ['ID', 'City', 'Title', 'Category', 'Date', 'Time', 'Link'
 // Ticket purchase numbers: crew buying the same match can enter them to try to sit together.
 // Matches = comma-separated match numbers.
 const TICKET_HEADERS = ['ID', 'Member Name', 'Purchase #', 'Seats', 'Matches', 'Notes', 'Updated'];
+// Extras: one row per person per game (bracket, knockout, xi). Data is the picks as JSON.
+const EXTRA_HEADERS = ['Member Name', 'Kind', 'Data', 'Progress', 'Updated'];
+const EXTRA_KINDS = { bracket: true, knockout: true, xi: true };
+// Real results, for scoring brackets. Filled in by hand or by a results service.
+// Teams are 3-letter codes as in the app (BRA, USA…); PK Winner only when a knockout match went to penalties.
+// For knockout matches, put Home and Away in as soon as they're known (the knockout bracket opens
+// once all eight Round of 16 matches have both teams).
+const RESULT_HEADERS = ['Match #', 'Home', 'Away', 'Home Goals', 'Away Goals', 'PK Winner', 'Updated'];
+// Brackets lock at kickoff: the opening match, and the first Round of 16 match (Brazil time).
+const LOCKS = { bracket: new Date('2027-06-24T16:00:00-03:00'), knockout: new Date('2027-07-10T16:00:00-03:00') };
+const R16_MATCHES = [49, 50, 51, 52, 53, 54, 55, 56];
 // Travel & Lodging also gets a "Plan" column: Planning (tentative) or Booked. Blank counts as Booked.
 
 // ---------------------------------------------------------------------------
@@ -91,13 +104,17 @@ function doPost(e) {
   try {
     const data = withLock_(function () {
       if (req.action === 'photos') return action(req);
+      let viewer = '';
       if (!READ_ACTIONS[req.action]) {
         const actor = clean_(req.member, 60);
         if (!actor) throw new Error('Pick your name first.');
         if (!PIN_ACTIONS[req.action]) checkPin_(actor, req.pin);
         action(req, actor);
+        viewer = req.action === 'updateProfile' ? clean_(req.name, 60) : actor;
+      } else if (req.member && req.pin && pinMatches_(req.member, req.pin)) {
+        viewer = clean_(req.member, 60); // signed in: include their own hidden bracket picks
       }
-      return snapshot_();
+      return snapshot_(viewer);
     });
     return json_({ ok: true, data: data });
   } catch (err) {
@@ -179,6 +196,7 @@ const ACTIONS = {
     renameIn_(TABS.places, 'ID', 'Added By');
     renameIn_(TABS.places, 'ID', 'Going', true);
     renameIn_(TABS.tickets, 'ID', 'Member Name');
+    renameIn_(TABS.extras, 'Member Name');
     // A failed-PIN counter belongs to the person, not the old spelling.
     const cache = CacheService.getScriptCache();
     const fails = cache.get('pinfail:' + norm_(actor));
@@ -202,6 +220,20 @@ const ACTIONS = {
         }
       });
     }
+  },
+
+  /** Your bracket, knockout bracket or Dream XI. The app checks the picks; this checks the timing. */
+  savePrediction: function (req, actor) {
+    const kind = String(req.kind || '');
+    if (!EXTRA_KINDS[kind]) throw new Error('Unknown game.');
+    if (LOCKS[kind] && new Date() >= LOCKS[kind]) throw new Error('Picks are locked: the games have started.');
+    if (kind === 'knockout' && !r16IsSet_()) throw new Error('The knockout bracket opens once the Round of 16 is set.');
+    const data = JSON.stringify(req.data || {});
+    if (data.length > 20000) throw new Error('That’s too much to save.');
+    const t = ensureTab_(TABS.extras, EXTRA_HEADERS);
+    const idx = t.findIndex(function (r) { return same_(t.get(r, 'Member Name'), actor) && t.get(r, 'Kind') === kind; });
+    const row = idx >= 0 ? t.sheetRow(idx) : t.freeRow('Member Name', ['Member Name', 'Kind']);
+    t.write(row, { 'Member Name': actor, Kind: kind, Data: data, Progress: clampInt_(req.progress, 0, 100), Updated: new Date() });
   },
 
   /** Save (or with an empty photo, remove) your profile photo. */
@@ -388,7 +420,8 @@ const ACTIONS = {
 // Snapshot (read everything the app needs in one go)
 // ---------------------------------------------------------------------------
 
-function snapshot_() {
+/** `viewer`: the signed-in person (PIN checked), who also gets their own hidden bracket picks. */
+function snapshot_(viewer) {
   const tz = ss_().getSpreadsheetTimeZone();
 
   const matches = rows_(TABS.matches, 'Match #', function (t, r) {
@@ -481,7 +514,44 @@ function snapshot_() {
   places.forEach(function (p) { addM(p.addedBy); p.going.forEach(function (n) { addM(n); }); });
   tickets.forEach(function (k) { addM(k.member); });
 
-  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, tickets: tickets, at: new Date().toISOString() };
+  const now = new Date();
+  const extras = optionalTab_(TABS.extras) ? rows_(TABS.extras, 'Member Name', function (t, r) {
+    const member = String(t.get(r, 'Member Name')).trim();
+    const kind = String(t.get(r, 'Kind')).trim();
+    if (!member || !EXTRA_KINDS[kind]) return null;
+    const out = { member: member, kind: kind, progress: Number(t.get(r, 'Progress')) || 0 };
+    // Brackets stay hidden until they lock, so nobody copies; your own always comes back to you.
+    if (kind === 'xi' || (LOCKS[kind] && now >= LOCKS[kind]) || same_(member, viewer)) {
+      try { out.data = JSON.parse(String(t.get(r, 'Data')) || '{}'); } catch (e) { out.data = {}; }
+    }
+    return out;
+  }) : [];
+  extras.forEach(function (x) { addM(x.member); });
+
+  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, tickets: tickets, extras: extras, results: results_(), at: now.toISOString() };
+}
+
+/** The Results tab: [{ match, home, away, hg, ag, pk }]. Goals are '' until played. */
+function results_() {
+  if (!optionalTab_(TABS.results)) return [];
+  return rows_(TABS.results, 'Match #', function (t, r) {
+    const match = Number(t.get(r, 'Match #'));
+    if (!match) return null;
+    const goals = function (h) { const v = t.get(r, h); return v === '' || v == null ? '' : Number(v); };
+    return {
+      match: match,
+      home: String(t.get(r, 'Home')).trim().toUpperCase(),
+      away: String(t.get(r, 'Away')).trim().toUpperCase(),
+      hg: goals('Home Goals'),
+      ag: goals('Away Goals'),
+      pk: String(t.get(r, 'PK Winner')).trim().toUpperCase(),
+    };
+  });
+}
+
+function r16IsSet_() {
+  const res = results_();
+  return R16_MATCHES.every(function (id) { return res.some(function (r) { return r.match === id && r.home && r.away; }); });
 }
 
 /** Reads trips; rows typed in by hand get an ID so the app can edit them. */
@@ -532,6 +602,14 @@ function setup() {
   trips.ensureColumn('Plan');
   const tickets = ensureTab_(TABS.tickets, TICKET_HEADERS);
   tickets.sh.getRange(1, tickets.cols['Purchase #'] + 1, tickets.sh.getMaxRows(), 1).setNumberFormat('@');
+  ensureTab_(TABS.extras, EXTRA_HEADERS);
+  const results = ensureTab_(TABS.results, RESULT_HEADERS);
+  if (results.values.length === 0) {
+    // One row per knockout match, ready for the teams and scores.
+    const rows = [];
+    for (let id = 49; id <= 64; id++) rows.push([id, '', '', '', '', '', '']);
+    results.sh.getRange(results.headerRow + 1, 1, rows.length, RESULT_HEADERS.length).setValues(rows);
+  }
 
   // Seed Members with everyone already in the sheet.
   const snap = snapshot_();
@@ -646,6 +724,15 @@ function validPin_(pin) {
   pin = String(pin || '').trim();
   if (!/^\d{4}$/.test(pin)) throw new Error('Pick a 4-digit PIN.');
   return pin;
+}
+
+/** True if `pin` is this member's PIN. Quiet: doesn't count misses (used for read-only refreshes). */
+function pinMatches_(name, pin) {
+  if (!optionalTab_(TABS.members)) return false;
+  const t = table_(TABS.members, 'Name');
+  const idx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), name); });
+  const stored = idx >= 0 ? pinOf_(t.get(t.values[idx], 'PIN')) : '';
+  return !!stored && String(pin || '').trim() === stored;
 }
 
 /** Throws unless `pin` is this member's PIN. Locks the name after too many misses. */

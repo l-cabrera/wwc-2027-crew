@@ -20,7 +20,7 @@ const read = (k) => {
 const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
 // Older copies of the sheet's script don't send purchase numbers yet.
-const normalize = (data) => ({ tickets: [], ...withFixtures(data) });
+const normalize = (data) => ({ tickets: [], extras: [], results: [], ...withFixtures(data) });
 
 const listeners = new Set();
 let pending = 0;
@@ -163,7 +163,9 @@ export const store = {
     this.syncing = true;
     this.emit();
     try {
-      const data = await api.call('bootstrap', { code: this.session.code });
+      // Signed in: send the PIN too, so the sheet includes your own not-yet-revealed bracket picks.
+      const who = this.ready ? { member: this.me, pin: this.session.pin } : {};
+      const data = await api.call('bootstrap', { code: this.session.code, ...who });
       if (pending === 0) this.setData(data);
       this.lastError = '';
     } catch (e) {

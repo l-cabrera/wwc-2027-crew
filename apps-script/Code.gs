@@ -227,7 +227,7 @@ const ACTIONS = {
     const kind = String(req.kind || '');
     if (!EXTRA_KINDS[kind]) throw new Error('Unknown game.');
     if (LOCKS[kind] && new Date() >= LOCKS[kind]) throw new Error('Picks are locked: the games have started.');
-    if (kind === 'knockout' && !r16IsSet_()) throw new Error('The knockout bracket opens once the Round of 16 is set.');
+    if (kind === 'knockout' && !r16IsSet_() && new Date() < GROUPS_OVER) throw new Error('The knockout bracket opens once the Round of 16 is set.');
     const data = JSON.stringify(req.data || {});
     if (data.length > 20000) throw new Error('That’s too much to save.');
     const t = ensureTab_(TABS.extras, EXTRA_HEADERS);
@@ -590,236 +590,40 @@ function tripsWithIds_(tz) {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Results from ESPN
+// Results
 // ---------------------------------------------------------------------------
 //
-// syncResults() fills the Results tab from ESPN's public scoreboard (the same
-// feed the home panel uses). Run installResultsTrigger() once and it runs every
-// 15 minutes by itself; outside the play-off and tournament dates it does nothing.
-//   • World Cup games are matched to our Match # by date + city.
-//   • Teams are written as soon as ESPN knows them (handy for the knockouts);
-//     scores only once a game is over, so the leaderboard never counts a live score.
-//   • The three play-offs go in rows P1, P2, P3. Once one is decided, the app
-//     shows the winner everywhere in place of "AUT/SLV".
-// You can still type results by hand; the next sync only changes a cell if ESPN
-// has a final result that is different.
+// Real scores come from ESPN, but the app fetches them itself on each phone:
+// ESPN blocks requests from Google Apps Script. The Results tab is for typing a
+// result by hand, which wins over ESPN's (rows 1–64, or P1, P2, P3 for the play-offs).
 
-const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const ESPN_LEAGUES = {
-  wwc: { slug: 'fifa.wwc', from: '2027-06-24', to: '2027-07-25' },
-  playoffs: { slug: 'fifa.wwcq.ply', from: '2027-02-01', to: '2027-02-28' },
-};
 const PLAYOFF_PATHS = { P1: ['AUT', 'SLV'], P2: ['VEN', 'RSA'], P3: ['HAI', 'GHA'] };
-const MATCH_TZ = 'America/Sao_Paulo'; // kickoff times in Brazil
+// The knockout bracket opens once the group stage is over (last group games: Jul 8, 21:00 in Brazil).
+const GROUPS_OVER = new Date('2027-07-09T00:30:00-03:00');
 
-/** Every 15 minutes (via the trigger): looks at yesterday and today. */
-function syncResults() {
-  const today = new Date();
-  const days = [new Date(today.getTime() - 86400000), today];
-  return syncDays_(days, false);
-}
-
-/** Run by hand to (re)load every game played so far, e.g. after clearing the tab. */
-function syncAllResults() {
-  const days = [];
-  Object.keys(ESPN_LEAGUES).forEach(function (k) {
-    const L = ESPN_LEAGUES[k];
-    for (let d = new Date(L.from + 'T12:00:00Z'); d <= new Date(L.to + 'T12:00:00Z') && d <= new Date(); d = new Date(d.getTime() + 86400000)) days.push(d);
-  });
-  return syncDays_(days, true);
-}
-
-function installResultsTrigger() {
-  removeResultsTrigger();
-  ScriptApp.newTrigger('syncResults').timeBased().everyMinutes(15).create();
-  Logger.log('Results will now sync from ESPN every 15 minutes.');
-}
-
-function removeResultsTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (tr) {
-    if (tr.getHandlerFunction() === 'syncResults') ScriptApp.deleteTrigger(tr);
-  });
-}
-
-/** A dry run you can do today: reads the play-offs' first phase (Nov 28 – Dec 5) and logs it. Writes nothing. */
-function testEspn() {
-  ['2026-11-28', '2026-12-01', '2026-12-05'].forEach(function (day) {
-    espnGames_(ESPN_LEAGUES.playoffs.slug, day).forEach(function (g) {
-      Logger.log('%s  %s %s–%s %s  %s', day, g.home, g.hg, g.ag, g.away, g.final ? 'final' : g.status);
-    });
-  });
-  Logger.log('Play-off winners worked out from those games (none expected, wrong teams): %s',
-    JSON.stringify(playoffWinners_(espnGames_(ESPN_LEAGUES.playoffs.slug, '2026-12-05'))));
-}
-
-function syncDays_(dates, all) {
-  const want = {};
-  dates.forEach(function (d) {
-    const day = Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
-    Object.keys(ESPN_LEAGUES).forEach(function (k) {
-      const L = ESPN_LEAGUES[k];
-      // A day either side, since a late kickoff in Brazil is the next day in UTC.
-      if (day >= shiftDay_(L.from, -1) && day <= shiftDay_(L.to, 1)) (want[k] = want[k] || {})[day] = true;
-    });
-  });
-  if (!Object.keys(want).length) return 'Not a match day.';
-
-  const games = { wwc: [], playoffs: [] };
-  Object.keys(want).forEach(function (k) {
-    Object.keys(want[k]).forEach(function (day) {
-      games[k] = games[k].concat(espnGames_(ESPN_LEAGUES[k].slug, day));
-    });
-  });
-
-  return withLock_(function () {
-    const t = ensureTab_(TABS.results, RESULT_HEADERS);
-    const rowOf = {};
-    t.values.forEach(function (r, i) { const k = String(t.get(r, 'Match #')).trim().toUpperCase(); if (k) rowOf[k] = i; });
-    let changed = 0;
-    function put(key, obj) {
-      let i = rowOf[key];
-      if (i == null) {
-        const sheetRow = t.freeRow('Match #', ['Match #']);
-        i = sheetRow - t.headerRow - 1;
-        t.write(sheetRow, { 'Match #': /^\d+$/.test(key) ? Number(key) : key });
-        t.values[i][t.cols['Match #']] = key;
-        rowOf[key] = i;
-      }
-      const diff = {};
-      Object.keys(obj).forEach(function (h) {
-        if (String(t.get(t.values[i], h)).trim().toUpperCase() !== String(obj[h]).toUpperCase()) diff[h] = obj[h];
-      });
-      if (Object.keys(diff).length) {
-        diff['Updated'] = new Date();
-        t.write(t.sheetRow(i), diff);
-        Object.keys(diff).forEach(function (h) { t.values[i][t.cols[h]] = diff[h]; });
-        changed++;
-      }
-    }
-
-    const ids = scheduleIndex_();
-    games.wwc.forEach(function (g) {
-      const id = ids[g.day + '|' + fold_(g.city)];
-      if (id) put(String(id), resultCells_(g));
-    });
-    games.playoffs.forEach(function (g) {
-      const path = pathOf_(g.home, g.away);
-      if (path) put(path, resultCells_(g));
-    });
-    const msg = (all ? 'Full sync: ' : '') + changed + ' row(s) updated from ' + (games.wwc.length + games.playoffs.length) + ' ESPN game(s).';
-    Logger.log(msg);
-    return msg;
-  });
-}
-
-/** What a game writes: teams once known, the score only when it's over. */
-function resultCells_(g) {
+/** { P1: 'AUT', ... } for play-offs typed into the Results tab. */
+function playoffWinners_() {
   const out = {};
-  if (g.home) out['Home'] = g.home;
-  if (g.away) out['Away'] = g.away;
-  if (g.final) {
-    out['Home Goals'] = g.hg;
-    out['Away Goals'] = g.ag;
-    out['PK Winner'] = g.pk;
-  }
-  return out;
-}
-
-/** Fetches one day of a league from ESPN and returns simple game objects. */
-function espnGames_(league, day) {
-  const url = ESPN_BASE + league + '/scoreboard?dates=' + day.replace(/-/g, '');
-  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Accept: 'application/json' } });
-  if (res.getResponseCode() !== 200) {
-    Logger.log('ESPN %s %s answered %s', league, day, res.getResponseCode());
-    return [];
-  }
-  const body = JSON.parse(res.getContentText());
-  return (body.events || []).map(espnGame_).filter(function (g) { return g; });
-}
-
-/**
- * One ESPN event → { day (yyyy-MM-dd in Brazil), city, home, away, hg, ag, pk, final, status }.
- * Teams are ESPN's 3-letter codes, which match ours ('' while still TBD).
- */
-function espnGame_(ev) {
-  const c = ev && ev.competitions && ev.competitions[0];
-  if (!c || !c.competitors || c.competitors.length !== 2) return null;
-  const side = function (ha) { return c.competitors.filter(function (k) { return k.homeAway === ha; })[0] || {}; };
-  const h = side('home'), a = side('away');
-  const code = function (k) {
-    const s = String((k.team && k.team.abbreviation) || '').trim().toUpperCase();
-    return /^[A-Z]{3}$/.test(s) && s !== 'TBD' ? s : '';
-  };
-  const type = (ev.status && ev.status.type) || {};
-  const final = type.completed === true || type.state === 'post';
-  const hg = Number(h.score), ag = Number(a.score);
-  let pk = '';
-  if (final && hg === ag) {
-    if (h.shootoutScore != null && a.shootoutScore != null && Number(h.shootoutScore) !== Number(a.shootoutScore)) {
-      pk = Number(h.shootoutScore) > Number(a.shootoutScore) ? code(h) : code(a);
-    } else if (h.winner === true || a.winner === true) {
-      pk = h.winner === true ? code(h) : code(a);
-    }
-  }
-  const kickoff = new Date(ev.date || c.date);
-  return {
-    id: String(ev.id || ''),
-    day: Utilities.formatDate(kickoff, MATCH_TZ, 'yyyy-MM-dd'),
-    city: String((c.venue && c.venue.address && c.venue.address.city) || ''),
-    home: code(h), away: code(a),
-    hg: final ? hg : '', ag: final ? ag : '',
-    pk: pk,
-    final: final && !isNaN(hg) && !isNaN(ag),
-    status: String(type.shortDetail || type.name || ''),
-  };
-}
-
-/** 'date|city' → Match # from the Match Schedule tab. */
-function scheduleIndex_() {
-  const tz = ss_().getSpreadsheetTimeZone();
-  const out = {};
-  rows_(TABS.matches, 'Match #', function (t, r) {
-    const id = Number(t.get(r, 'Match #'));
-    if (id) out[fmtDate_(t.get(r, 'Date'), tz) + '|' + fold_(t.get(r, 'City'))] = id;
+  if (!optionalTab_(TABS.results)) return out;
+  rows_(TABS.results, 'Match #', function (t, r) {
+    const key = String(t.get(r, 'Match #')).trim().toUpperCase();
+    const teams = PLAYOFF_PATHS[key];
+    if (!teams) return null;
+    const g = function (h) { const v = t.get(r, h); return v === '' || v == null ? NaN : Number(v); };
+    const hg = g('Home Goals'), ag = g('Away Goals');
+    if (isNaN(hg) || isNaN(ag)) return null;
+    const w = hg > ag ? String(t.get(r, 'Home')) : hg < ag ? String(t.get(r, 'Away')) : String(t.get(r, 'PK Winner'));
+    if (teams.indexOf(w.trim().toUpperCase()) >= 0) out[key] = w.trim().toUpperCase();
     return null;
   });
   return out;
 }
 
-function pathOf_(x, y) {
-  return Object.keys(PLAYOFF_PATHS).filter(function (p) {
-    const t = PLAYOFF_PATHS[p];
-    return (t[0] === x && t[1] === y) || (t[0] === y && t[1] === x);
-  })[0] || '';
-}
-
-/** { P1: 'AUT', ... } for the play-offs that are decided, from the Results tab (or from games, for testEspn). */
-function playoffWinners_(games) {
-  const out = {};
-  const rows = games ? games.filter(function (g) { return g.final; }).map(function (g) { return { key: pathOf_(g.home, g.away), home: g.home, away: g.away, hg: g.hg, ag: g.ag, pk: g.pk }; })
-    : !optionalTab_(TABS.results) ? [] : rows_(TABS.results, 'Match #', function (t, r) {
-      const key = String(t.get(r, 'Match #')).trim().toUpperCase();
-      if (!PLAYOFF_PATHS[key]) return null;
-      const g = function (h) { const v = t.get(r, h); return v === '' || v == null ? NaN : Number(v); };
-      return { key: key, home: String(t.get(r, 'Home')).trim().toUpperCase(), away: String(t.get(r, 'Away')).trim().toUpperCase(),
-        hg: g('Home Goals'), ag: g('Away Goals'), pk: String(t.get(r, 'PK Winner')).trim().toUpperCase() };
-    });
-  rows.forEach(function (r) {
-    const teams = PLAYOFF_PATHS[r.key];
-    if (!teams || isNaN(r.hg) || isNaN(r.ag)) return;
-    const w = r.hg > r.ag ? r.home : r.hg < r.ag ? r.away : r.pk;
-    if (teams.indexOf(w) >= 0) out[r.key] = w;
+/** Only if you ran installResultsTrigger from an earlier version: run this once to remove it. */
+function removeResultsTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === 'syncResults') ScriptApp.deleteTrigger(tr);
   });
-  return out;
-}
-
-function shiftDay_(day, n) {
-  return Utilities.formatDate(new Date(new Date(day + 'T12:00:00Z').getTime() + n * 86400000), 'UTC', 'yyyy-MM-dd');
-}
-
-/** Lower case without accents: 'Brasília' → 'brasilia'. */
-function fold_(s) {
-  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 }
 
 function setup() {

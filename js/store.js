@@ -1,11 +1,12 @@
 // App state: who you are, the latest snapshot of the sheet, and the write path.
 
-import { api, STORAGE_PREFIX } from './api.js';
+import { api, STORAGE_PREFIX, IS_DEMO } from './api.js';
 import { CONFIG } from './config.js';
 import { syncPhotos, rememberPhoto, renamePhoto } from './photos.js';
 import { mutations, cleanName } from './mutations.js';
 import { withFixtures } from './data/fixtures.js';
 import { applyPlayoffs } from './teams.js';
+import { refreshEspn, espnResults, espnPlayoffs, mergeResults } from './espn.js';
 import { newId, same, isAttending, rangesOverlap, inRange } from './util.js';
 
 const SESSION_KEY = STORAGE_PREFIX + 'session-v1';
@@ -21,10 +22,17 @@ const read = (k) => {
 const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
 // Older copies of the sheet's script don't send purchase numbers yet.
+// Results: ESPN's (fetched by each phone, see espn.js) with anything typed in the sheet on top.
+// The sheet's own rows are kept apart so a cached copy can be merged again later.
 // Play-off winners are applied first, so every view shows the team in place of "AUT/SLV".
 const normalize = (data) => {
-  applyPlayoffs(data.playoffs);
-  return { tickets: [], extras: [], results: [], playoffs: {}, ...withFixtures(data) };
+  const sheetResults = data.sheetResults || data.results || [];
+  const sheetPlayoffs = data.sheetPlayoffs || data.playoffs || {};
+  const fixed = withFixtures(data);
+  const playoffs = { ...(IS_DEMO ? {} : espnPlayoffs()), ...sheetPlayoffs };
+  applyPlayoffs(playoffs);
+  const results = IS_DEMO ? sheetResults : mergeResults(sheetResults, espnResults(fixed.matches));
+  return { tickets: [], extras: [], ...fixed, sheetResults, sheetPlayoffs, results, playoffs };
 };
 
 const listeners = new Set();
@@ -69,6 +77,18 @@ export const store = {
     if (this.session.code) this.data = read(CACHE_KEY);
     if (this.data) this.data = normalize(this.data);
     if (this.data) syncPhotos(this.data.members, this.session.code).then((changed) => changed && this.emit());
+    this.syncEspn();
+  },
+
+  /** Pulls new results from ESPN (only on play-off and match days) and re-merges them. */
+  syncEspn() {
+    if (IS_DEMO) return;
+    refreshEspn().then((changed) => {
+      if (changed && this.data) {
+        this.data = normalize(this.data);
+        this.emit();
+      }
+    });
   },
 
   setData(data) {
@@ -77,6 +97,7 @@ export const store = {
     write(CACHE_KEY, data);
     this.emit();
     syncPhotos(data.members, this.session.code).then((changed) => changed && this.emit());
+    this.syncEspn();
   },
 
   /** Upload (or with '' remove) your photo. Shows right away; rolls back if the sheet says no. */

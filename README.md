@@ -79,8 +79,8 @@ script needs updating. Running `setup` again is optional: the new tab and column
 ## The draw
 
 Teams, flags and the play-offs live in [`js/data/teams.js`](js/data/teams.js). Fill in `DRAW`
-(`A2: 'JPN'`, …). Play-off winners come from the sheet's *Results* tab (rows P1, P2, P3, filled by the
-ESPN sync below); setting a `winner` in `teams.js` also works. Every "A2"-style placeholder in the
+(`A2: 'JPN'`, …). Play-off winners come from ESPN automatically (see *Results from ESPN* below), or from rows
+P1, P2, P3 of the sheet's *Results* tab; setting a `winner` in `teams.js` also works. Every "A2"-style placeholder in the
 sheet's Matchup column then shows as the real team with its flag, and a team filter appears on Matches.
 The sheet itself doesn't have to change.
 
@@ -103,22 +103,17 @@ Just don't rename these headers:
 | Photos (hidden) | profile pictures, one small image per person | Name, Version, Photo, Updated |
 | Places & Plans | joinable plans | ID, City, Title, Category, Date, Time, Link, Notes, Added By, Going, Created |
 | Extras | brackets and Dream XIs, one row per person per game | Member Name, Kind (bracket / knockout / xi), Data (the picks, JSON), Progress, Updated |
-| Results | real scores, for the leaderboard (filled by the ESPN sync, or by hand) | Match # (1–64, or P1–P3 for the play-offs), Home, Away (team codes, e.g. BRA), Home Goals, Away Goals, PK Winner, Updated |
+| Results | results typed by hand; they win over ESPN's | Match # (1–64, or P1–P3 for the play-offs), Home, Away (team codes, e.g. BRA), Home Goals, Away Goals, PK Winner, Updated |
 
-**Results from ESPN.** The script reads ESPN's public scoreboard (`site.api.espn.com`, no key needed),
-the same feed the home panel uses, and fills the *Results* tab:
+**Results from ESPN.** The app reads ESPN's public scoreboard (`site.api.espn.com`, no key needed),
+the same feed the home panel uses. Each phone fetches it directly, because ESPN blocks requests coming from
+Google Apps Script. It only asks about play-off days (`fifa.wwcq.ply`, February 2027) and match days
+(`fifa.wwc`) that have started, and keeps finished days cached, so there's nothing to set up.
 
-- World Cup games (`fifa.wwc`) are matched to our Match # by date and city. Teams are written as soon as
-  ESPN knows them (handy for the knockouts); scores only once a game is over, with the shootout winner in PK Winner.
-- The three play-offs (`fifa.wwcq.ply`, February 2027) go in rows P1, P2, P3. Once one is decided, the
-  app shows the winner everywhere instead of "AUT/SLV".
-
-To turn it on, in the Apps Script editor run `installResultsTrigger` once (Google asks you to allow
-"connect to an external service" and "run when you're not present"). `syncResults` then runs every
-15 minutes and only does something on play-off and match days. `syncAllResults` reloads everything
-played so far; `testEspn` is a dry run that logs the play-offs' first phase (Nov–Dec 2026) without writing.
-`removeResultsTrigger` stops it. You can still type a result by hand; a sync only changes a cell when ESPN
-has a different final result.
+- World Cup games are matched to our Match # by date and city; only final scores count, with the shootout winner as PK winner.
+- Once a play-off is decided, the app shows the winner everywhere instead of "AUT/SLV" (two legs are added up).
+- Anything typed into the sheet's *Results* tab wins over ESPN: rows 1–64, or P1, P2, P3 for the play-offs.
+  Use it to fix a mistake or if ESPN is down.
 
 *Group Intake* and *Trip Hub* aren't used by the app. They can stay or go.
 
@@ -162,6 +157,7 @@ js/views/*.js         join, matches, schedule (grid), trip, cities (map pop-up),
 js/bracket.js         bracket rules: groups, ties, knockout tree, locks, scoring
 js/xi.js              Dream XI: formations, players, seating rules
 js/data/squads.js     official squads for the Dream XI  ← fill in when FIFA announces them
+js/espn.js            real results and play-off winners from ESPN's scoreboard
 js/demo-sim.js        made-up results and sample entries (demo mode only)
 js/teams.js           matchup text → teams with flags
 js/data/teams.js      the 32 teams, play-offs and the draw  ← fill in after the draw

@@ -3,6 +3,7 @@
 
 import { GROUPS, KO_IDS, groupMatches, standings, qualifierFrom, resolveKO, kickoff, evalBracket, evalKnockout } from './bracket.js';
 import { allPlayers, slotsOf, FORMATIONS, fitsSlot } from './xi.js';
+import { PLAYOFFS } from './data/teams.js';
 
 function rng(seed) {
   let h = 2166136261;
@@ -16,6 +17,13 @@ function rng(seed) {
   };
 }
 const goals = (r) => [0, 0, 1, 1, 1, 2, 2, 3, 4][Math.floor(r() * 9)];
+
+/** Made-up play-off winners once the play-offs are over (end of Feb 2027), like the sheet's sync would send. */
+export function demoPlayoffs(at) {
+  if (at < new Date('2027-03-01T00:00:00-03:00')) return {};
+  const r = rng('playoffs-2027');
+  return Object.fromEntries(Object.entries(PLAYOFFS).map(([key, p]) => [key, p.teams[r() < 0.5 ? 0 : 1]]));
+}
 
 /** Results for every match that has kicked off by `at`, plus the teams of knockout matches already decided. */
 export function demoResults(matches, at) {

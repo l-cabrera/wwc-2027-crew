@@ -24,6 +24,17 @@ export function resolveSide(text) {
   const team = teamByCode(key);
   return team ? { team } : null;
 }
+/**
+ * Play-off winners from the sheet (the sync fills them from ESPN): { P1: 'AUT', ... }.
+ * Only a team that is in that path counts; anything else leaves the path as it is.
+ */
+export function applyPlayoffs(winners = {}) {
+  for (const [key, path] of Object.entries(PLAYOFFS)) {
+    const w = String(winners?.[key] || '').toUpperCase();
+    if (path.teams.includes(w)) path.winner = w;
+  }
+}
+
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 export const flag = (team, cls = '') =>

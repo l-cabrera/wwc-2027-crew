@@ -5,6 +5,7 @@ import { CONFIG } from './config.js';
 import { syncPhotos, rememberPhoto, renamePhoto } from './photos.js';
 import { mutations, cleanName } from './mutations.js';
 import { withFixtures } from './data/fixtures.js';
+import { applyPlayoffs } from './teams.js';
 import { newId, same, isAttending, rangesOverlap, inRange } from './util.js';
 
 const SESSION_KEY = STORAGE_PREFIX + 'session-v1';
@@ -20,7 +21,11 @@ const read = (k) => {
 const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 
 // Older copies of the sheet's script don't send purchase numbers yet.
-const normalize = (data) => ({ tickets: [], extras: [], results: [], ...withFixtures(data) });
+// Play-off winners are applied first, so every view shows the team in place of "AUT/SLV".
+const normalize = (data) => {
+  applyPlayoffs(data.playoffs);
+  return { tickets: [], extras: [], results: [], playoffs: {}, ...withFixtures(data) };
+};
 
 const listeners = new Set();
 let pending = 0;

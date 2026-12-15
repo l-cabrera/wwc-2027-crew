@@ -11,7 +11,7 @@ import { SEED } from './data/seed.js';
 import { DEMO_EXTRAS } from './data/demo-extras.js';
 import { withFixtures } from './data/fixtures.js';
 import { isLocked, now, progressOf } from './bracket.js';
-import { demoResults, demoBracket, demoKnockout, demoXI } from './demo-sim.js';
+import { demoResults, demoPlayoffs, demoBracket, demoKnockout, demoXI } from './demo-sim.js';
 
 // Add ?demo to the address to try the app with sample data (stored in this browser only).
 export const IS_DEMO = !CONFIG.API_URL || new URLSearchParams(location.search).has('demo');
@@ -99,6 +99,7 @@ function demoBackend() {
   // Results "so far": made up for every match that has kicked off (see ?now=… in bracket.js).
   const withResults = (db) => {
     const matches = withFixtures(db).matches;
+    db.playoffs = demoPlayoffs(now());
     db.results = demoResults(matches, now());
     for (const name of ['Ana', 'Marcus', 'Priya']) {
       if (db.extras.some((x) => x.member === name && x.kind === 'knockout')) continue;
@@ -177,6 +178,7 @@ function demoBackend() {
         }
       }
       delete db.results;
+      delete db.playoffs;
       save(db);
       return snapshot(withResults(db), member);
     },

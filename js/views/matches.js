@@ -4,6 +4,7 @@ import { store, sel } from '../store.js';
 import { esc, same, fmtDay, fmtWeekday, fmtTime, cityMeta, cityStyle, STATUSES, statusInfo, isAttending, COLORS, slug } from '../util.js';
 import { avatar, avatarStack, statusPill, openSheet, run, emptyState } from '../ui.js';
 import { renderGrid } from './schedule.js';
+import { squadSwitch } from './squad.js';
 import { sideHtml, teamCodes, drawIsIn } from '../teams.js';
 import { TEAMS } from '../data/teams.js';
 
@@ -123,8 +124,9 @@ export function render() {
       </div>
       <div class="seg seg--view" role="group" aria-label="View">${viewBtn('grid', '▦ Grid')}${viewBtn('list', '☰ List')}</div>
     </header>
+    ${squadSwitch() ? `<div class="squad-bar">${squadSwitch()}</div>` : ''}
     <div class="filters ${grid ? 'filters--grid' : ''}">
-      <div class="seg">${seg('all', 'All')}${seg('crew', 'Crew')}${seg('mine', 'Mine')}</div>
+      <div class="seg">${seg('all', 'All')}${seg('crew', store.squadOn ? 'Squad' : 'Crew')}${seg('mine', 'Mine')}</div>
       ${
         grid
           ? `${teamSelect}<span class="filters__hint">${filters.scope === 'all' ? 'Solid = going · dashed = interested' : 'Bright = going · half-faded = only interested'}</span>`
@@ -232,8 +234,9 @@ export function openMatch(id) {
         ${current ? `<button class="btn btn--ghost" type="button" data-remove>Remove my RSVP</button>` : ''}
       </div>
     </form>
-    <h3 class="sheet-h">The crew</h3>
-    ${groups || '<p class="muted">Nobody has RSVP’d yet. Be the first!</p>'}
+    <h3 class="sheet-h">${store.squadOn ? 'Your squad' : 'The crew'}</h3>
+    ${store.squadOn ? '<p class="muted small">Showing your squad only. Switch to “Everyone” on Matches or Crew to see the whole crew.</p>' : ''}
+    ${groups || `<p class="muted">${store.squadOn ? 'Nobody in your squad has RSVP’d yet.' : 'Nobody has RSVP’d yet. Be the first!'}</p>`}
     ${tixHtml}
     ${others.length ? `<p class="also">Also in ${esc(m.city)} that day: ${others.map((p) => `${avatar(p.name, { size: 'sm' })} ${esc(p.name)}`).join(', ')}</p>` : ''}`,
     {

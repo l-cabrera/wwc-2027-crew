@@ -117,7 +117,8 @@ function demoBackend() {
     const extras = (db.extras || []).map((x) =>
       x.kind === 'xi' || same(x.member, viewer) || isLocked(x.kind, matches) ? x : { member: x.member, kind: x.kind, progress: x.progress },
     );
-    return { ...rest, extras, members: db.members.map(({ pin, ...m }) => ({ ...m, hasPin: !!pin })), at: new Date().toISOString() };
+    const squad = db.members.find((m) => same(m.name, viewer))?.squad || [];
+    return { ...rest, extras, squad, members: db.members.map(({ pin, squad, ...m }) => ({ ...m, hasPin: !!pin })), at: new Date().toISOString() };
   };
   const pinCheck = (db, member, pin) => {
     const m = db.members.find((x) => same(x.name, member));

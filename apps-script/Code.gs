@@ -50,7 +50,8 @@ const LODGING_STATUSES = ['Booked', 'Open to Joint Airbnb', 'Need Lodging', 'Sta
 const LANDING_TIMES = ['Morning', 'Afternoon', 'Evening'];
 const PLACE_CATEGORIES = ['Food & Drink', 'Nightlife', 'Sightseeing', 'Beach & Outdoors', 'Watch Party', 'Other'];
 
-const MEMBER_HEADERS = ['Name', 'Color', 'Added', 'PIN', 'Photo', 'Email'];
+const MEMBER_HEADERS = ['Name', 'Color', 'Added', 'PIN', 'Photo', 'Email', 'Squad'];
+const SQUAD_MAX = 150;
 const PHOTO_HEADERS = ['Name', 'Version', 'Photo', 'Updated'];
 
 const PIN_MAX_TRIES = 5; // wrong PINs in a row before a name is locked…
@@ -197,6 +198,7 @@ const ACTIONS = {
     renameIn_(TABS.places, 'ID', 'Going', true);
     renameIn_(TABS.tickets, 'ID', 'Member Name');
     renameIn_(TABS.extras, 'Member Name');
+    renameIn_(TABS.members, 'Name', 'Squad', true); // in other people's squads
     // A failed-PIN counter belongs to the person, not the old spelling.
     const cache = CacheService.getScriptCache();
     const fails = cache.get('pinfail:' + norm_(actor));
@@ -220,6 +222,21 @@ const ACTIONS = {
         }
       });
     }
+  },
+
+  /** Your squad: the people you follow. Only you see it; the app can then show just them. */
+  setSquad: function (req, actor) {
+    const list = Array.isArray(req.squad) ? req.squad : [];
+    const out = [];
+    list.forEach(function (n) {
+      n = String(n == null ? '' : n).replace(/[\u0000-\u001f,]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (n && !same_(n, actor) && !out.some(function (x) { return same_(x, n); })) out.push(n);
+    });
+    if (out.length > SQUAD_MAX) throw new Error('A squad can have up to ' + SQUAD_MAX + ' people.');
+    const t = ensureTab_(TABS.members, MEMBER_HEADERS);
+    const idx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
+    if (idx < 0) throw new Error('pin_required');
+    t.write(t.sheetRow(idx), { Squad: clean_(out.join(', '), 10000) });
   },
 
   /** Your bracket, knockout bracket or Dream XI. The app checks the picks; this checks the timing. */
@@ -503,8 +520,10 @@ function snapshot_(viewer) {
     seen[name.toLowerCase()] = true;
     members.push({ name: name, color: color || '', hasPin: !!hasPin, photo: photo || '', email: email || '' });
   }
+  let squad = [];
   if (optionalTab_(TABS.members)) {
     rows_(TABS.members, 'Name', function (t, r) {
+      if (viewer && same_(t.get(r, 'Name'), viewer)) squad = splitNames_(String(t.get(r, 'Squad')));
       addM(t.get(r, 'Name'), String(t.get(r, 'Color')), !!pinOf_(t.get(r, 'PIN')), String(t.get(r, 'Photo')), String(t.get(r, 'Email')).trim());
       return null;
     });
@@ -528,7 +547,7 @@ function snapshot_(viewer) {
   }) : [];
   extras.forEach(function (x) { addM(x.member); });
 
-  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, tickets: tickets, extras: extras, results: results_(), playoffs: playoffWinners_(), at: now.toISOString() };
+  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, tickets: tickets, extras: extras, results: results_(), playoffs: playoffWinners_(), squad: squad, at: now.toISOString() };
 }
 
 /** The Results tab: [{ match, home, away, hg, ag, pk }]. Goals are '' until played. */

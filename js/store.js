@@ -35,13 +35,67 @@ const normalize = (data) => {
   return { tickets: [], extras: [], ...fixed, sheetResults, sheetPlayoffs, results, playoffs };
 };
 
+// ---- Squad view ----
+// With a squad and "My squad" picked, the app shows only your squad's RSVPs, travel,
+// purchase numbers and plans (plus your own, and whoever's crew page is open).
+// The full snapshot stays in store.full; store.data is this filtered view of it.
+const SQUAD_VIEW_KEY = STORAGE_PREFIX + 'squad-view';
+const lower = (s) => String(s || '').trim().toLowerCase();
+const openPerson = () => (location.hash.startsWith('#/crew/') ? decodeURIComponent(location.hash.slice(7)) : '');
+let projected = { key: null, data: null };
+
+function project(full) {
+  if (!full || !store.squadOn) return full;
+  const keep = new Set([...store.squad, store.me, openPerson()].filter(Boolean).map(lower));
+  const key = [full, [...keep].join('|')];
+  if (projected.key && projected.key[0] === key[0] && projected.key[1] === key[1]) return projected.data;
+  const ok = (n) => keep.has(lower(n));
+  const data = {
+    ...full,
+    rsvps: full.rsvps.filter((r) => ok(r.member)),
+    trips: full.trips.filter((t) => ok(t.member)),
+    tickets: (full.tickets || []).filter((t) => ok(t.member)),
+    places: (full.places || []).filter((p) => ok(p.addedBy) || (p.going || []).some(ok)),
+  };
+  projected = { key, data };
+  return data;
+}
+
 const listeners = new Set();
 let pending = 0;
 
 export const store = {
   // { code, member, pin }. `member` without `pin` means "picked a name, still needs the PIN".
   session: { code: '', member: '', pin: '', ...(read(SESSION_KEY) || {}) },
-  data: null,
+  _full: null,
+  /** What the screens show: everything, or just your squad's (see project()). */
+  get data() {
+    return project(this._full);
+  },
+  set data(v) {
+    this._full = v;
+  },
+  /** Everything, whatever the squad view. */
+  get full() {
+    return this._full;
+  },
+  /** The names in your squad (only you see it). */
+  get squad() {
+    return this._full?.squad || [];
+  },
+  squadView: localStorage.getItem(SQUAD_VIEW_KEY) === 'all' ? 'all' : 'squad',
+  /** True when the screens are showing just your squad. */
+  get squadOn() {
+    return this.squad.length > 0 && this.squadView !== 'all';
+  },
+  setSquadView(v) {
+    this.squadView = v === 'all' ? 'all' : 'squad';
+    localStorage.setItem(SQUAD_VIEW_KEY, this.squadView);
+    this.emit();
+  },
+  inSquad(name) {
+    return this.squad.some((n) => same(n, name));
+  },
   syncing: false,
   lastError: '',
 
@@ -74,8 +128,8 @@ export const store = {
 
   /** Restore the cached snapshot so the app opens instantly, then refresh. */
   init() {
-    if (this.session.code) this.data = read(CACHE_KEY);
-    if (this.data) this.data = normalize(this.data);
+    if (this.session.code) this._full = read(CACHE_KEY);
+    if (this._full) this._full = normalize(this._full);
     if (this.data) syncPhotos(this.data.members, this.session.code).then((changed) => changed && this.emit());
     this.syncEspn();
   },
@@ -84,8 +138,8 @@ export const store = {
   syncEspn() {
     if (IS_DEMO) return;
     refreshEspn().then((changed) => {
-      if (changed && this.data) {
-        this.data = normalize(this.data);
+      if (changed && this._full) {
+        this._full = normalize(this._full);
         this.emit();
       }
     });
@@ -93,7 +147,7 @@ export const store = {
 
   setData(data) {
     data = normalize(data);
-    this.data = data;
+    this._full = data;
     write(CACHE_KEY, data);
     this.emit();
     syncPhotos(data.members, this.session.code).then((changed) => changed && this.emit());
@@ -178,7 +232,7 @@ export const store = {
 
   signOut() {
     this.session = { code: '', member: '', pin: '' };
-    this.data = null;
+    this._full = null;
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(CACHE_KEY);
     this.emit();
@@ -213,10 +267,10 @@ export const store = {
     if (action === 'savePlace' && !payload.place.id) payload.place.id = newId();
     if (action === 'saveTicket' && !payload.ticket.id) payload.ticket.id = newId();
 
-    const before = this.data;
+    const before = this._full;
     const draft = structuredClone(before);
     mutations[action](draft, structuredClone(payload), this.me); // throws on invalid input
-    this.data = draft;
+    this._full = draft;
     pending++;
     this.emit();
     try {
@@ -225,7 +279,7 @@ export const store = {
       if (pending === 0) this.setData(data);
     } catch (e) {
       pending--;
-      this.data = before;
+      this._full = before;
       if (e.authError) this.saveSession({ pin: '' }); // PIN changed or reset: ask for it again
       if (/^Unknown action/.test(e.message)) e.message = `This can’t be saved until the sheet is updated. Let ${CONFIG.CONTACT_NAME} know (tap ? at the top).`;
       if (e.badCode) return this.signOut();
@@ -240,6 +294,8 @@ export const store = {
 // ---------------------------------------------------------------------------
 
 export const sel = {
+  /** Everyone in the crew, or with the squad view on, your squad and you. */
+  people: () => (store.squadOn ? store.data.members.filter((m) => same(m.name, store.me) || store.inSquad(m.name)) : store.data.members),
   member: (name) => store.data.members.find((m) => same(m.name, name)) || { name, color: '' },
   match: (id) => store.data.matches.find((m) => m.id === Number(id)),
   city: (name) => store.data.cities.find((c) => c.name === name),

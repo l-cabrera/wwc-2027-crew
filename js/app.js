@@ -13,6 +13,7 @@ import * as cities from './views/cities.js';
 import * as city from './views/city.js';
 import * as crew from './views/crew.js';
 import * as extras from './views/extras.js';
+import * as squad from './views/squad.js';
 import { mountFrozenHeader } from './views/schedule.js';
 import { openProfileForm } from './views/forms.js';
 import { startTutorial } from './tutorial.js';
@@ -97,7 +98,7 @@ const shellActions = {
   },
 };
 
-const ACTIONS = Object.assign({}, join.actions, matches.actions, trip.actions, cities.actions, city.actions, crew.actions, extras.actions, shellActions);
+const ACTIONS = Object.assign({}, join.actions, matches.actions, trip.actions, cities.actions, city.actions, crew.actions, extras.actions, squad.actions, shellActions);
 
 function currentRoute() {
   const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');

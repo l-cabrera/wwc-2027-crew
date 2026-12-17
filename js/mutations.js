@@ -97,6 +97,21 @@ export const mutations = {
     });
     (db.tickets || []).forEach((k) => (k.member = swap(k.member)));
     (db.extras || []).forEach((x) => (x.member = swap(x.member)));
+    if (db.squad) db.squad = db.squad.map(swap);
+    db.members.forEach((m) => m.squad && (m.squad = m.squad.map(swap)));
+  },
+
+  /** Your squad: the people you follow (only you see it). */
+  setSquad(db, { squad }, actor) {
+    const out = [];
+    for (let n of Array.isArray(squad) ? squad : []) {
+      n = String(n ?? '').replace(/[\u0000-\u001f,]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (n && !same(n, actor) && !out.some((x) => same(x, n))) out.push(n);
+    }
+    if (out.length > 150) throw new Error('A squad can have up to 150 people.');
+    ensureMember(db, actor);
+    db.squad = out;
+    db.members.find((m) => same(m.name, actor)).squad = out; // the demo backend keeps it per person
   },
 
   /** Your bracket, knockout bracket or Dream XI (one of each per person). */

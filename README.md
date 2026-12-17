@@ -18,6 +18,9 @@ The Google Sheet stays the backend. The app is a nicer way to read and write it.
   **Show map of host cities** opens a map of Brazil with the host cities where they really are (tap one to open it).
 - **City pages**: a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
   overlapping nights), joinable places and plans, the matches there, and the crew guide from the sheet.
+- **Your squad**: on Crew, *Build your squad* picks the people you're going with (or tap *Add to my squad* on
+  someone's page). With a squad, a *My squad / Everyone* switch on Matches and Crew shows just your squad's RSVPs,
+  travel, purchase numbers and plans, or everyone's. Only you see your squad. No squad = you see everyone.
 - **Tutorial** (button in the top bar): a quick two-step tour that spotlights the match grid and the My trip tab.
 - **Extras** (shows "coming soon" while `EXTRAS_OPEN` is `false` in `js/config.js`; add `?extras` to the address to preview it):
   - **Bracket challenge**: call every group match (win / draw / loss; sort ties on points yourself), then
@@ -100,7 +103,7 @@ Just don't rename these headers:
 | Travel & Lodging | one row per person per city stay | Member Name, Host City, Arrival Date, Landing Time, Departure Date, Lodging Status, Hotel / Airbnb Name, Address / Neighborhood, Notes / Flight Info, ID, Plan (Planning / Booked; blank = Booked) |
 | Ticket Purchases | ticket purchase numbers, one row per purchase | ID, Member Name, Purchase #, Seats, Matches (e.g. `1, 18`), Notes, Updated |
 | Cities & Hangouts | read only (the crew guide) | Host City, Travel Dates, Lodging Status, Accommodation Notes, Best Neighborhoods to Stay, Places to Party & Nightlife, Must-Visit Between Games |
-| Members | the name picker, PINs, optional emails | Name, Color, Added, PIN, Photo, Email |
+| Members | the name picker, PINs, optional emails, squads | Name, Color, Added, PIN, Photo, Email, Squad (names, comma-separated; only that person sees it) |
 | Photos (hidden) | profile pictures, one small image per person | Name, Version, Photo, Updated |
 | Places & Plans | joinable plans | ID, City, Title, Category, Date, Time, Link, Notes, Added By, Going, Created |
 | Extras | brackets and Dream XIs, one row per person per game | Member Name, Kind (bracket / knockout / xi), Data (the picks, JSON), Progress, Updated |
@@ -136,7 +139,7 @@ Delete a row there to remove a photo.
 **Names and emails.** From the menu, *Edit name & email* lets people rename themselves (for example to
 add a last name) and add an optional email, which shows on their crew page. A rename is written to every
 tab that holds their name: Members, Photos, RSVP Log, Travel & Lodging, Places & Plans (Added By and
-Going) and Ticket Purchases. The PIN stays the same. Names must be unique and can't contain commas.
+Going), Ticket Purchases, Extras and other people's squads. The PIN stays the same. Names must be unique and can't contain commas.
 If you rename someone by hand in the sheet, change it in all those tabs too.
 
 **Rules the script enforces:** you can only edit or delete your own travel and RSVPs, and only the person
@@ -158,6 +161,7 @@ js/views/*.js         join, matches, schedule (grid), trip, cities (map pop-up),
 js/bracket.js         bracket rules: groups, ties, knockout tree, locks, scoring
 js/xi.js              Dream XI: formations, players, seating rules
 js/data/squads.js     official squads for the Dream XI  ← fill in when FIFA announces them
+js/views/squad.js     your squad: the picker and the My squad / Everyone switch
 js/espn.js            real results and play-off winners from ESPN's scoreboard
 js/demo-sim.js        made-up results and sample entries (demo mode only)
 js/teams.js           matchup text → teams with flags

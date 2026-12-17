@@ -8,6 +8,7 @@ import { teamsHtml } from './matches.js';
 import { ticketCard } from './trip.js';
 import { renderTimeline } from './crewtimeline.js';
 import { STORAGE_PREFIX } from '../api.js';
+import { squadSwitch } from './squad.js';
 
 const VIEW_KEY = STORAGE_PREFIX + 'crew-view';
 let view = localStorage.getItem(VIEW_KEY) === 'timeline' ? 'timeline' : 'people';
@@ -24,7 +25,7 @@ function rsvpsOf(name) {
 
 /** People worth listing: signed in (has a PIN), or with anything in the sheet. */
 function crewList() {
-  return store.data.members.filter(
+  return sel.people().filter(
     (m) => m.hasPin || same(m.name, store.me) || store.data.rsvps.some((r) => same(r.member, m.name)) || sel.tripsOf(m.name).length,
   );
 }
@@ -54,9 +55,11 @@ export function render(arg) {
 function renderList() {
   const viewBtn = (k, label) => `<button class="seg__btn ${view === k ? 'on' : ''}" data-act="setCrewView" data-v="${k}">${label}</button>`;
   const toggle = `<div class="seg seg--view" role="group" aria-label="View">${viewBtn('people', '☺ People')}${viewBtn('timeline', '▤ Timeline')}</div>`;
+  const squadBar = `<div class="squad-bar">${squadSwitch()}<button class="btn btn--sm squad-bar__edit" data-act="openSquad">${store.squad.length ? '✎ Edit squad' : '★ Build your squad'}</button></div>`;
   if (view === 'timeline') {
     return `<section class="page">
       <header class="page-head page-head--row"><div><h1>The crew</h1><p>Who’s where, day by day. Dashed = just planning.</p></div>${toggle}</header>
+      ${squadBar}
       ${renderTimeline()}
     </section>`;
   }
@@ -75,6 +78,8 @@ function renderList() {
     .join('');
   return `<section class="page">
     <header class="page-head page-head--row"><div><h1>The crew</h1><p>${plural(people.length, 'person', 'people')}. Tap someone to see their matches and travel.</p></div>${toggle}</header>
+    ${squadBar}
+    ${store.squad.length ? '' : '<p class="squad-hint">Lots of people? Pick the ones you’re going with, then switch between just them and everyone.</p>'}
     ${people.length > 8 ? `<label class="field crew-search"><span class="sr-only">Find someone</span><input type="search" data-input="filterCrew" placeholder="Find someone…" autocomplete="off"></label>` : ''}
     <div class="crew-list">${rows || emptyState('Nobody here yet')}</div>
   </section>`;
@@ -133,6 +138,7 @@ function renderPerson(name) {
     <header class="person-head">
       ${avatar(m.name, { size: 'xl' })}
       <div><h1>${esc(m.name)}${isMe ? ' <span class="muted">(you)</span>' : ''}</h1><p>${summary(m.name)}</p>
+        ${isMe ? '' : `<p class="person-squad"><button class="btn btn--sm ${store.inSquad(m.name) ? 'btn--in' : ''}" data-act="toggleSquad" data-name="${esc(m.name)}">${store.inSquad(m.name) ? '★ In your squad' : '☆ Add to my squad'}</button></p>`}
         ${m.email || isMe ? `<p class="person-contact">${m.email ? `<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : ''}${isMe ? `<button class="link-btn" data-act="editProfile">${m.email ? 'Edit profile' : 'Edit name · add email'}</button>` : ''}</p>` : ''}</div>
     </header>
     ${both.length ? `<p class="person-both">🤝 You're both down for <b>${plural(both.length, 'match', 'matches')}</b>: ${both.map((x) => `<button class="link-btn" data-act="openMatch" data-id="${x.m.id}">#${x.m.id} ${fmtDay(x.m.date)}</button>`).join(', ')}</p>` : ''}

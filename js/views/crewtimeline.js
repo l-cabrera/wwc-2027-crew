@@ -130,7 +130,7 @@ export function renderTimeline() {
     })
     .join('');
 
-  const quiet = store.data.members.length - crew.length;
+  const quiet = sel.people().length - crew.length;
 
   return `<div class="sched-wrap ctl-wrap" style="--days:${days.length}">
       <div class="sched-frozen" aria-hidden="true"><div class="sched-frozen__clip"></div></div>

@@ -15,6 +15,7 @@ import * as crew from './views/crew.js';
 import * as extras from './views/extras.js';
 import { mountFrozenHeader } from './views/schedule.js';
 import { openProfileForm } from './views/forms.js';
+import { startTutorial } from './tutorial.js';
 
 const ROUTES = { matches, trip, city, crew, extras };
 
@@ -60,6 +61,10 @@ const shellActions = {
   },
   async removePhoto(el) {
     if (await run(() => store.setPhoto(''), 'Photo removed', { button: el, busyLabel: 'Removing…' })) shellActions.openMenu();
+  },
+  startTutorial() {
+    closeSheet();
+    startTutorial();
   },
   /** "?" in the top bar: how to reach LC with a question, an idea or a bug. */
   openHelp() {

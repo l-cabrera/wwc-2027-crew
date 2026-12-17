@@ -1595,3 +1595,47 @@ span.xi-tok { cursor: default; }
 .x-slot-head p { margin: 2px 0 0; }
 .x3__btn .tteam--path { font-size: 13px; }
 .xi-tok__dot .tteam--path b { display: none; }
+
+/* Extras: "coming soon" */
+.x-soon { padding: 40px 20px; }
+.x-soon__icon { font-size: 44px; line-height: 1; margin-bottom: 10px; }
+
+/* Tutorial button (top bar) and the spotlight tour */
+.tour-btn {
+  height: 32px; flex: none; display: inline-flex; align-items: center; gap: 5px;
+  padding: 0 11px 0 8px; border-radius: 999px; border: 2px solid #fff; background: transparent; color: #fff;
+  font: 800 12px/1 var(--body); text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer;
+}
+.tour-btn svg { width: 14px; height: 14px; fill: var(--yellow); }
+.tour-btn:hover { background: rgba(255, 255, 255, 0.15); }
+@media (max-width: 520px) {
+  .tour-btn { width: 32px; padding: 0; justify-content: center; }
+  .tour-btn span { display: none; }
+}
+
+.tour { position: fixed; inset: 0; z-index: 70; }
+.tour__spot {
+  position: fixed; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 4px var(--yellow), 0 0 0 9999px rgba(13, 13, 20, 0.72);
+  transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+.tour__card {
+  position: fixed; background: var(--paper); color: var(--ink);
+  border: 3px solid var(--ink); border-radius: 14px; padding: 14px 16px 12px;
+  box-shadow: 6px 6px 0 var(--cobalt);
+  transition: left 0.25s ease, top 0.25s ease;
+}
+.tour__count { margin: 0 0 2px; font: 800 11px/1 var(--body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.tour__title { margin: 0 0 6px; font: 26px/1.05 var(--display); text-transform: uppercase; }
+.tour__text { margin: 0 0 12px; line-height: 1.4; }
+.tour__btns { display: flex; justify-content: space-between; align-items: center; }
+.tour__next { margin-left: auto; }
+/* The smallest phones: a bit less space between top-bar items, so the Tutorial button fits too. */
+@media (max-width: 400px) {
+  .topbar__inner { gap: 7px; padding: 10px 12px; }
+}
+@media (max-width: 340px) {
+  .topbar__inner { gap: 6px; padding: 10px 10px; }
+  .brand { gap: 6px; }
+  .tour-btn, .help-btn { width: 28px; height: 28px; }
+}

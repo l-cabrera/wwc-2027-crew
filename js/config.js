@@ -12,6 +12,10 @@ export const CONFIG = {
   CONTACT_NAME: 'LC',
   CONTACT_EMAIL: ['drlautarocabrera', 'gmail.com'],
 
+  // The Extras tab (bracket challenge, Dream XI). While false it just says "coming soon".
+  // Add ?extras to the address to preview it anyway.
+  EXTRAS_OPEN: false,
+
   // How often (ms) to pull fresh data while the app is open.
   REFRESH_MS: 90_000,
 };

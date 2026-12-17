@@ -5,6 +5,7 @@
 //   #/extras/board            leaderboard
 //   #/extras/xi[/Name]        Dream XI
 
+import { CONFIG } from '../config.js';
 import { store } from '../store.js';
 import { esc, same, fmtDay, fmtTime } from '../util.js';
 import { avatar, avatarStack, sectionTitle, emptyState, openSheet, closeSheet, toast } from '../ui.js';
@@ -488,7 +489,19 @@ function openSlotMenu(i) {
 
 // ---------------------------------------------------------------------------
 
+const extrasOpen = () => CONFIG.EXTRAS_OPEN || new URLSearchParams(location.search).has('extras');
+
 export function render(arg = '') {
+  if (!extrasOpen()) {
+    return `<section class="page">
+      <header class="page-head"><h1>Extras</h1></header>
+      <div class="empty x-soon">
+        <div class="x-soon__icon" aria-hidden="true">🏆</div>
+        <p class="empty__title">Extras coming soon</p>
+        <p>Something fun for the crew is on the way.</p>
+      </div>
+    </section>`;
+  }
   const [kind, ...rest] = arg.split('/');
   const name = rest.join('/');
   if (kind === 'bracket') return renderBracket(name);

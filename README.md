@@ -18,7 +18,8 @@ The Google Sheet stays the backend. The app is a nicer way to read and write it.
   **Show map of host cities** opens a map of Brazil with the host cities where they really are (tap one to open it).
 - **City pages**: a "who's in town" timeline, a shared-Airbnb board (who's open to sharing,
   overlapping nights), joinable places and plans, the matches there, and the crew guide from the sheet.
-- **Extras**:
+- **Tutorial** (button in the top bar): a quick two-step tour that spotlights the match grid and the My trip tab.
+- **Extras** (shows "coming soon" while `EXTRAS_OPEN` is `false` in `js/config.js`; add `?extras` to the address to preview it):
   - **Bracket challenge**: call every group match (win / draw / loss; sort ties on points yourself), then
     the knockouts to the final (a draw means penalties: pick who wins them), plus a tiebreaker (total goals in
     the final). Locks at the opening kickoff. Picks are secret until then.

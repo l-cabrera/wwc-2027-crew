@@ -52,6 +52,8 @@ const PLACE_CATEGORIES = ['Food & Drink', 'Nightlife', 'Sightseeing', 'Beach & O
 
 const MEMBER_HEADERS = ['Name', 'Color', 'Added', 'PIN', 'Photo', 'Email', 'Squad'];
 const SQUAD_MAX = 150;
+// The Sheet backend is built for a crew of friends. Past this, move to a real database (see README).
+const MAX_MEMBERS = 100;
 const PHOTO_HEADERS = ['Name', 'Version', 'Photo', 'Updated'];
 
 const PIN_MAX_TRIES = 5; // wrong PINs in a row before a name is locked…
@@ -103,20 +105,25 @@ function doPost(e) {
   if (!action) return json_({ ok: false, error: 'Unknown action: ' + req.action });
 
   try {
-    const data = withLock_(function () {
-      if (req.action === 'photos') return action(req);
-      let viewer = '';
-      if (!READ_ACTIONS[req.action]) {
+    let data;
+    if (READ_ACTIONS[req.action]) {
+      // Reads don't wait in line behind saves: they get the cached copy (at most ~30 s old).
+      if (req.action === 'photos') data = action(req);
+      else {
+        const viewer = req.member && req.pin && pinMatches_(req.member, req.pin) ? clean_(req.member, 60) : '';
+        data = snapshotFor_(cachedSnapshot_(), viewer); // signed in: include their own hidden picks and squad
+      }
+    } else {
+      // Saves go one at a time, then refresh the cached copy for everyone.
+      data = withLock_(function () {
         const actor = clean_(req.member, 60);
         if (!actor) throw new Error('Pick your name first.');
         if (!PIN_ACTIONS[req.action]) checkPin_(actor, req.pin);
         action(req, actor);
-        viewer = req.action === 'updateProfile' ? clean_(req.name, 60) : actor;
-      } else if (req.member && req.pin && pinMatches_(req.member, req.pin)) {
-        viewer = clean_(req.member, 60); // signed in: include their own hidden bracket picks
-      }
-      return snapshot_(viewer);
-    });
+        const viewer = req.action === 'updateProfile' ? clean_(req.name, 60) : actor;
+        return snapshotFor_(freshSnapshot_(), viewer);
+      });
+    }
     return json_({ ok: true, data: data });
   } catch (err) {
     return json_({ ok: false, error: String((err && err.message) || err) });
@@ -156,6 +163,7 @@ const ACTIONS = {
     const idx = t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); });
     if (idx >= 0 && pinOf_(t.get(t.values[idx], 'PIN'))) throw new Error('already_has_pin');
     if (idx >= 0) t.write(t.sheetRow(idx), { PIN: "'" + pin });
+    else if (memberCount_(t) >= MAX_MEMBERS) throw new Error('crew_full');
     else t.write(t.freeRow('Name', ['Name', 'Color']), { Name: actor, Color: '', Added: new Date(), PIN: "'" + pin });
   },
 
@@ -164,6 +172,7 @@ const ACTIONS = {
     const pin = validPin_(req.pin);
     const t = ensureTab_(TABS.members, MEMBER_HEADERS);
     if (t.findIndex(function (r) { return same_(t.get(r, 'Name'), actor); }) >= 0 || nameUsedAnywhere_(actor)) throw new Error('name_taken');
+    if (memberCount_(t) >= MAX_MEMBERS) throw new Error('crew_full');
     t.write(t.freeRow('Name', ['Name', 'Color']), { Name: actor, Color: clean_(req.color, 20), Added: new Date(), PIN: "'" + pin });
   },
 
@@ -438,7 +447,76 @@ const ACTIONS = {
 // ---------------------------------------------------------------------------
 
 /** `viewer`: the signed-in person (PIN checked), who also gets their own hidden bracket picks. */
+/** Everything, for one person: others' brackets hidden until they lock, and only your own squad. */
 function snapshot_(viewer) {
+  return snapshotFor_(buildSnapshot_(), viewer);
+}
+
+function snapshotFor_(base, viewer) {
+  const now = new Date();
+  const out = {};
+  Object.keys(base).forEach(function (k) { if (k !== 'squads') out[k] = base[k]; });
+  out.extras = base.extras.map(function (x) {
+    if (x.kind === 'xi' || (LOCKS[x.kind] && now >= LOCKS[x.kind]) || same_(x.member, viewer)) return x;
+    return { member: x.member, kind: x.kind, progress: x.progress };
+  });
+  out.squad = (viewer && base.squads[norm_(viewer)]) || [];
+  return out;
+}
+
+// ---- The cached copy ----
+// Reading the whole sheet takes a while, so the result is kept in CacheService for 30 s and shared by
+// every phone. A save rebuilds it right away; edits typed straight into the sheet show up within 30 s.
+// CacheService holds at most 100 KB per entry, so the copy is stored in pieces under a version id.
+const SNAP_TTL = 30; // seconds
+const SNAP_PIECE = 30000; // characters (≤ 100 KB even in 3-byte UTF-8)
+
+function cachedSnapshot_() {
+  const cache = CacheService.getScriptCache();
+  const v = cache.get('snapv');
+  if (v) {
+    const meta = cache.get('snap:' + v + ':n');
+    const n = Number(meta);
+    if (n > 0) {
+      const keys = [];
+      for (let i = 0; i < n; i++) keys.push('snap:' + v + ':' + i);
+      const got = cache.getAll(keys);
+      if (keys.every(function (k) { return got[k] != null; })) {
+        try { return JSON.parse(keys.map(function (k) { return got[k]; }).join('')); } catch (e) { /* rebuild below */ }
+      }
+    }
+  }
+  const base = buildSnapshot_();
+  // Someone saved while this was being read? Then theirs is newer: don't overwrite it.
+  if (cache.get('snapv') === v) putSnapshot_(base);
+  return base;
+}
+
+/** After a save: read the sheet again and share it. */
+function freshSnapshot_() {
+  const base = buildSnapshot_();
+  putSnapshot_(base);
+  return base;
+}
+
+function putSnapshot_(base) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const json = JSON.stringify(base);
+    const v = Utilities.getUuid().slice(0, 8);
+    const pieces = {};
+    let n = 0;
+    for (let i = 0; i < json.length; i += SNAP_PIECE) pieces['snap:' + v + ':' + n++] = json.slice(i, i + SNAP_PIECE);
+    pieces['snap:' + v + ':n'] = String(n);
+    cache.putAll(pieces, SNAP_TTL + 5);
+    cache.put('snapv', v, SNAP_TTL);
+  } catch (e) {
+    // Too big for the cache, or the cache is busy: everyone just reads the sheet.
+  }
+}
+
+/** The whole group's data, the same for everyone (extras with their picks, everyone's squads). */
+function buildSnapshot_() {
   const tz = ss_().getSpreadsheetTimeZone();
 
   const matches = rows_(TABS.matches, 'Match #', function (t, r) {
@@ -520,10 +598,11 @@ function snapshot_(viewer) {
     seen[name.toLowerCase()] = true;
     members.push({ name: name, color: color || '', hasPin: !!hasPin, photo: photo || '', email: email || '' });
   }
-  let squad = [];
+  const squads = {};
   if (optionalTab_(TABS.members)) {
     rows_(TABS.members, 'Name', function (t, r) {
-      if (viewer && same_(t.get(r, 'Name'), viewer)) squad = splitNames_(String(t.get(r, 'Squad')));
+      const sq = splitNames_(String(t.get(r, 'Squad')));
+      if (sq.length) squads[norm_(t.get(r, 'Name'))] = sq;
       addM(t.get(r, 'Name'), String(t.get(r, 'Color')), !!pinOf_(t.get(r, 'PIN')), String(t.get(r, 'Photo')), String(t.get(r, 'Email')).trim());
       return null;
     });
@@ -539,15 +618,13 @@ function snapshot_(viewer) {
     const kind = String(t.get(r, 'Kind')).trim();
     if (!member || !EXTRA_KINDS[kind]) return null;
     const out = { member: member, kind: kind, progress: Number(t.get(r, 'Progress')) || 0 };
-    // Brackets stay hidden until they lock, so nobody copies; your own always comes back to you.
-    if (kind === 'xi' || (LOCKS[kind] && now >= LOCKS[kind]) || same_(member, viewer)) {
-      try { out.data = JSON.parse(String(t.get(r, 'Data')) || '{}'); } catch (e) { out.data = {}; }
-    }
+    // snapshotFor_ hides brackets until they lock, so nobody copies; your own always comes back to you.
+    try { out.data = JSON.parse(String(t.get(r, 'Data')) || '{}'); } catch (e) { out.data = {}; }
     return out;
   }) : [];
   extras.forEach(function (x) { addM(x.member); });
 
-  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, tickets: tickets, extras: extras, results: results_(), playoffs: playoffWinners_(), squad: squad, at: now.toISOString() };
+  return { members: members, matches: matches, cities: cities, rsvps: rsvps, trips: trips, places: places, tickets: tickets, extras: extras, results: results_(), playoffs: playoffWinners_(), squads: squads, at: now.toISOString() };
 }
 
 /** The Results tab: [{ match, home, away, hg, ag, pk }]. Goals are '' until played. */
@@ -881,6 +958,11 @@ function fmtTime_(v, tz) {
   if (v instanceof Date) return Utilities.formatDate(v, tz, 'HH:mm');
   const s = String(v || '').trim();
   return /^\d{1,2}:\d{2}$/.test(s) ? s : '';
+}
+
+/** People in the Members tab. */
+function memberCount_(t) {
+  return t.values.filter(function (r) { return String(t.get(r, 'Name')).trim() !== '' && String(t.get(r, 'Name')) !== '__reserved__'; }).length;
 }
 
 function splitNames_(s) {

@@ -21,7 +21,7 @@ The Google Sheet stays the backend. The app is a nicer way to read and write it.
 - **Your squad**: on Crew, *Build your squad* picks the people you're going with (or tap *Add to my squad* on
   someone's page). With a squad, a *My squad / Everyone* switch on Matches and Crew shows just your squad's RSVPs,
   travel, purchase numbers and plans, or everyone's. Only you see your squad. No squad = you see everyone.
-- **Tutorial** (button in the top bar): a quick two-step tour that spotlights the match grid and the My trip tab.
+- **Tutorial** (button in the top bar): a quick three-step tour that spotlights the match grid, the My trip tab and the Crew tab.
 - **Extras** (shows "coming soon" while `EXTRAS_OPEN` is `false` in `js/config.js`; add `?extras` to the address to preview it):
   - **Bracket challenge**: call every group match (win / draw / loss; sort ties on points yourself), then
     the knockouts to the final (a draw means penalties: pick who wins them), plus a tiebreaker (total goals in
@@ -179,7 +179,13 @@ and no code, since both live in the sheet and the script.
 
 ## If the crew grows
 
-Every call returns the whole snapshot, which is fine for dozens of people and hundreds of rows.
-If it ever gets slow, or you want real logins, write a new backend in `js/api.js`
+Every call returns the whole snapshot. To keep that quick for up to 100 people:
+
+- **Reads don't wait for saves.** The script keeps a copy of the whole snapshot in its cache for 30 seconds,
+  shared by every phone; a save refreshes it right away. Edits typed straight into the sheet show up within 30 seconds.
+- **Phones check for news every 2 minutes** while the app is open (`REFRESH_MS` in `js/config.js`), and when you come back to it.
+- **The crew is capped at 100 people** (`MAX_MEMBERS` in the script). Person 101 is told to ask LC.
+
+Past that, or for real logins and per-person privacy, move to a real database: write a new backend in `js/api.js`
 (e.g. Supabase or Firebase) with the same `call(action, payload) → snapshot` shape.
 The screens don't need to change.

@@ -18,6 +18,9 @@ export const IS_DEMO = !CONFIG.API_URL || new URLSearchParams(location.search).h
 export const DEMO_CODE = 'brasil27';
 export const DEMO_PIN = '1234';
 
+// Same cap as the sheet's script: past 100 people the crew moves to a real database.
+const MAX_MEMBERS = 100;
+
 // Error codes the backend uses, turned into words people understand.
 const MESSAGES = {
   bad_code: 'That group code is not right.',
@@ -26,6 +29,7 @@ const MESSAGES = {
   pin_required: 'Set a PIN for your name first.',
   already_has_pin: 'This name already has a PIN. Enter it instead.',
   name_taken: 'That name is taken. Pick it from the list if it is you.',
+  crew_full: `The crew is full (100 people). Ask ${CONFIG.CONTACT_NAME} about joining.`,
 };
 // These mean "your saved PIN doesn't work any more": the app asks for it again.
 export const AUTH_ERRORS = ['bad_pin', 'locked', 'pin_required'];
@@ -151,10 +155,12 @@ function demoBackend() {
         const m = db.members.find((x) => same(x.name, member));
         if (m?.pin) throw new ApiError('already_has_pin');
         if (m) m.pin = validPin(pin);
+        else if (db.members.length >= MAX_MEMBERS) throw new ApiError('crew_full');
         else db.members.push({ name: member, color: '', pin: validPin(pin), photo: '' });
       } else if (action === 'addMember') {
         const taken = db.members.some((x) => same(x.name, member)) || db.rsvps.some((r) => same(r.member, member)) || db.trips.some((t) => same(t.member, member));
         if (taken) throw new ApiError('name_taken');
+        if (db.members.length >= MAX_MEMBERS) throw new ApiError('crew_full');
         db.members.push({ name: member, color: payload.color || '', pin: validPin(pin), photo: '' });
       } else {
         pinCheck(db, member, pin);

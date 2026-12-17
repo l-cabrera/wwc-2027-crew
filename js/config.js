@@ -17,5 +17,5 @@ export const CONFIG = {
   EXTRAS_OPEN: false,
 
   // How often (ms) to pull fresh data while the app is open.
-  REFRESH_MS: 90_000,
+  REFRESH_MS: 120_000,
 };

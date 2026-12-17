@@ -26,6 +26,11 @@ const STEPS = [
     title: 'My trip',
     text: 'Add the cities you’ll be in and your dates, booked or still a plan, so the crew can see where you overlap.',
   },
+  {
+    target: () => first('.tabbar a[data-tab="crew"]', '.topnav a[data-tab="crew"]'),
+    title: 'The crew',
+    text: 'Everyone going to Brasil 27: see who’s at which matches and where they’ll be each day, and pick your squad to follow just the people you’re traveling with.',
+  },
 ];
 
 let step = -1;
